@@ -33,7 +33,8 @@ Telecom Analysis: Domain-specific keyword detection across 5 categories (Network
 Word Cloud Generation: Matrix-styled word clouds with green color palette
 Sentiment Trend Visualization: Scatter plots with moving average overlay
 Security
-No runtime downloads or installs: the spaCy model is pinned by version and sha256 in requirements.txt and installed with the other dependencies
+No runtime software installs: the spaCy model is pinned by version and sha256 in requirements.txt and installed with the other dependencies, never downloaded by the application
+NLTK data is downloaded by setup.sh or the command below; if it is missing when the application runs, NLTK fetches the stopwords and punkt_tab packages on first use, with TLS verification on
 TLS certificate verification is never disabled
 File extension and size checks (100MB max) before a file is read
 Encoding detection with chardet

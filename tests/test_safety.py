@@ -1,7 +1,9 @@
 """Regression tests for the Phase 0 safety fix.
 
-The application must never install software or download model weights while
-it runs, and must never weaken TLS certificate verification. The static tests
+The application must never install software while it runs, must never
+download the spaCy model itself, and must never weaken TLS certificate
+verification. NLTK's own data fallback (nltk.download, TLS verification on)
+is out of scope here and is replaced in the rebuild. The static tests
 read the source with ``ast``, so they run without the GUI or NLP dependencies.
 The behavioural test imports the module and needs the full install from
 requirements.txt; it is skipped when spaCy or PySide6 is missing.
