@@ -1,3 +1,6 @@
+Legacy application
+This folder holds the original single-file desktop application, kept until the rebuild in the repository root reaches parity on English. Run every command below from this legacy/ folder.
+
 nlp_ta_v2.3
 NLP-powered transcript analysis tool for telecom professionals, built with PySide6 (Qt for Python) featuring a Matrix-themed GUI
 

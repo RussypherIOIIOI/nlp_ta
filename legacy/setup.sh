@@ -3,6 +3,9 @@
 
 set -e
 
+# Run from the legacy/ folder so the relative paths below resolve.
+cd "$(dirname "$0")"
+
 GREEN='\033[0;32m'
 BRIGHT_GREEN='\033[1;32m'
 DIM='\033[2m'
