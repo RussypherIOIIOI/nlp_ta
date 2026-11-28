@@ -1,0 +1,97 @@
+# nlp_ta
+
+Multilingual analysis of text and voice transcripts. nlp_ta takes a call,
+meeting or interview transcript, or the audio itself, identifies the
+language, redacts personal data, and returns sentiment, entities,
+keyphrases, topics, a summary and speaker statistics as one typed result.
+
+## Status
+
+This branch is the rebuild of the original desktop application, which now
+lives in [`legacy/`](legacy/) until the rebuild matches it on English. The
+rebuild follows the JARVIS Agent Foundry lifecycle:
+
+| Phase | State |
+| --- | --- |
+| 0. Make main safe | Done in pull request #1 |
+| 1. Define | This branch: result schema, language policy, manifest, success criteria, regression cases |
+| 2. Build: text core | Next |
+| 3. Build: voice | Planned |
+| 4. Tune, 5. Evaluate, 6. Deploy, 7. Monitor and place | Planned |
+
+Nothing analyses a transcript yet. What exists is the contract the Build
+phase implements against.
+
+## What the Define phase fixes in place
+
+- **The result.** `src/nlp_ta/schema.py` defines `AnalysisResult`, the one
+  typed object every interface returns. Its JSON Schema is committed in
+  [`schema/analysis_result.schema.json`](schema/analysis_result.schema.json),
+  and a test fails if the two drift apart. A stage that did not run for a
+  language is empty with a warning, never a made-up neutral score.
+- **Languages.** No open models cover every language, so the pipeline
+  commits to tiers (`src/nlp_ta/languages.py`). Tier 1 targets English,
+  Spanish, French, German, Portuguese, Italian, Japanese, Chinese, Russian,
+  Arabic and Hindi; each keeps its place only if it passes the evaluation
+  thresholds. Other languages get the stages their providers support.
+- **The manifest.** [`agent.yaml`](agent.yaml) is the agent's discovery
+  record for jarvis-runtime. [`system_prompt.md`](system_prompt.md) is used
+  only by the opt-in LLM stages, which receive redacted text.
+- **Success criteria.** [`evals/criteria.yaml`](evals/criteria.yaml) lists
+  what each later phase must pass. Model-quality thresholds are marked
+  proposed until confirmed.
+- **Regression cases.** Every defect reproduced in the review is a case in
+  `tests/regression/`. The legacy tests prove each defect exists in the old
+  code; the rebuild tests are strict expected failures that Build must turn
+  green.
+
+## Development
+
+Requires Python 3.12 to 3.15 and [uv](https://docs.astral.sh/uv/).
+
+```
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+```
+
+The legacy regression tests need the legacy application's dependencies and
+NLTK data, so they are excluded by default:
+
+```
+python -m venv .venv-legacy && . .venv-legacy/bin/activate
+pip install -r legacy/requirements-dev.txt pydantic pyyaml
+python -m pytest -m legacy tests/regression/test_legacy_defects.py
+```
+
+After changing a model in `schema.py`, regenerate the committed schema:
+
+```
+uv run python -m nlp_ta.schema > schema/analysis_result.schema.json
+```
+
+## Layout
+
+```
+src/nlp_ta/        package: schema.py (result contract), languages.py (tier policy)
+schema/            committed JSON Schema of AnalysisResult
+tests/schema/      contract tests for the schema, language policy, manifest and criteria
+tests/regression/  one case per defect found in the review
+evals/             success criteria; the evaluation runner arrives in Phase 5
+agent.yaml         agent manifest
+system_prompt.md   prompt for the opt-in LLM stages
+legacy/            the original desktop application
+```
+
+## Placement
+
+Proposed: this repository, registered with jarvis-runtime through
+`agent.yaml`. Awaiting the owner's decision.
+
+## Build Log
+
+| Date | Who | What |
+| --- | --- | --- |
+| 2026-11-05 | Claude | Review of `main` at 06591b2 (runtime, security, application layer, stack research) and the overhaul plan |
+| 2026-11-28 | Claude | Phase 0: removed the runtime install and TLS bypass (pull request #1, merged by the owner) |
+| 2026-11-28 | Claude | Define: legacy move, result schema, language tiers, manifest, criteria, regression cases |

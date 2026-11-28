@@ -1,0 +1,50 @@
+# Agent manifest. Read by nlp_ta.config at startup (Build phase) and intended
+# as the discovery record for jarvis-runtime. tests/schema/test_manifest.py
+# checks it against the package.
+name: nlp_ta
+version: 0.1.0
+description: >-
+  Multilingual transcript analyst. Ingests text transcripts and audio,
+  identifies the language, redacts personal data, and returns sentiment,
+  entities, keyphrases, topics, summaries and speaker statistics as one typed
+  result.
+placement: >-
+  Own repository (RussypherIOIIOI/nlp_ta), registered with jarvis-runtime
+  through this manifest. Proposed default; awaiting the owner's decision.
+system_prompt: system_prompt.md
+result_schema: schema/analysis_result.schema.json
+# Proposed port; confirm against the ports other agents use in jarvis-runtime.
+port: 8002
+invoke:
+  method: POST
+  path: /invoke
+  request:
+    transcript: file upload or text
+    source_format: optional; detected from the file name when omitted
+    language: optional BCP 47 tag; detected when omitted
+  response: AnalysisResult
+health:
+  method: GET
+  path: /health
+model:
+  # The offline stub is deterministic and needs no downloads or keys. It is
+  # the default in tests and CI.
+  default_provider: offline-stub
+  local_providers: [faster-whisper, pyannote, lingua, wtpsplit, gliner, presidio, multilingual-e5]
+  # Hosted and local LLMs are opt-in and receive redacted text only.
+  llm_providers: [anthropic, ollama]
+  llm_enabled_by_default: false
+  llm_input: redacted_text_only
+stages: [ingest, transcribe, language_id, segment, redact, sentiment, entities, keyphrases, topics, summary, domain, report]
+languages:
+  policy: tiers
+  tier_1_targets: [en, es, fr, de, pt, it, ja, zh, ru, ar, hi]
+guardrails:
+  runtime_network: none, except opt-in LLM providers
+  model_downloads: only through `nlp-ta models fetch`, pinned by revision hash
+  pii: redacted before logging, LLM calls and export
+  logs: structured JSON with trace IDs; no transcript text
+limits:
+  max_text_file_mb: 100
+  max_audio_minutes: 180
+  max_segments: 50000

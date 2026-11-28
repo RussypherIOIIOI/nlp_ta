@@ -1,0 +1,110 @@
+# Success criteria for nlp_ta, written in the Define phase.
+#
+# Each criterion names the phase whose exit gate checks it and the command
+# that verifies it. Thresholds marked `proposed: true` are starting values
+# for model quality; the owner confirms or changes them before the Evaluate
+# phase, and none may be lowered to make a run pass.
+#
+# Datasets: FLORES+ devtest (language ID, segmentation), FLEURS (speech),
+# WikiANN and MultiCoNER (entities), a hand-labelled call-centre set
+# (sentiment, PII). Licences are checked before any dataset is committed.
+
+criteria:
+  - id: offline-suite
+    phase: build
+    description: The full test suite passes with networking disabled and no model downloads.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q
+
+  - id: regression-cases
+    phase: build
+    description: Every defect reproduced in the review is fixed; tests/regression has no remaining xfail markers.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q tests/regression
+
+  - id: schema-conformance
+    phase: build
+    description: Every result the pipeline returns validates against schema/analysis_result.schema.json.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q tests/schema
+
+  - id: determinism
+    phase: build
+    description: The same input with the same providers gives the same result, apart from trace_id and created_at.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q tests -k determinism
+
+  - id: pii-formatted-recall
+    phase: build
+    description: Redaction finds every formatted identifier in the synthetic PII set (email, phone number, payment card passing Luhn, IBAN).
+    metric: recall
+    threshold: 1.0
+    verify: uv run pytest -q tests -k redaction
+
+  - id: no-pii-in-logs
+    phase: build
+    description: Captured logs from a full run on the synthetic PII set contain none of its personal data strings.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q tests -k logs
+
+  - id: language-id-accuracy
+    phase: evaluate
+    description: Language ID accuracy per tier 1 language on FLORES+ devtest sentences.
+    metric: accuracy
+    threshold: 0.95
+    proposed: true
+    verify: uv run python -m evals.run --criterion language-id-accuracy
+
+  - id: segmentation-f1
+    phase: evaluate
+    description: Sentence boundary F1 per tier 1 language on FLORES+ paragraphs joined without newlines.
+    metric: f1
+    threshold: 0.90
+    proposed: true
+    verify: uv run python -m evals.run --criterion segmentation-f1
+
+  - id: sentiment-macro-f1
+    phase: evaluate
+    description: Sentiment macro F1 per tier 1 language on the call-centre set.
+    metric: macro_f1
+    threshold: 0.65
+    proposed: true
+    verify: uv run python -m evals.run --criterion sentiment-macro-f1
+
+  - id: entity-f1
+    phase: evaluate
+    description: Entity F1 for person, organisation and location per tier 1 language on WikiANN or MultiCoNER.
+    metric: f1
+    threshold: 0.60
+    proposed: true
+    verify: uv run python -m evals.run --criterion entity-f1
+
+  - id: asr-error-rate
+    phase: evaluate
+    description: Word error rate per tier 1 language on FLEURS test clips; character error rate for ja and zh.
+    metric: error_rate
+    threshold: 0.20
+    lower_is_better: true
+    proposed: true
+    verify: uv run python -m evals.run --criterion asr-error-rate
+
+  - id: summary-judge
+    phase: evaluate
+    description: LLM-as-judge rubric score for summaries (faithfulness, coverage, no invented facts) on the call-centre set.
+    metric: rubric_mean
+    threshold: 4.0
+    scale: 1-5
+    proposed: true
+    verify: uv run python -m evals.run --criterion summary-judge
+
+  - id: no-score-regression
+    phase: tune
+    description: No tuning change merges with a lower score on any criterion above than the last recorded baseline.
+    metric: pass
+    threshold: all
+    verify: uv run python -m evals.run --compare-baseline
