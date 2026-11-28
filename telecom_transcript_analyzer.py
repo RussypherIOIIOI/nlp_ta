@@ -12,11 +12,9 @@ import os
 import re
 import json
 import csv
-import ssl
 import html as html_module
 import logging
 import traceback
-import subprocess
 from pathlib import Path
 from datetime import datetime
 from collections import Counter, defaultdict
@@ -429,7 +427,7 @@ class TextPreprocessor:
 
 
 class FallbackNER:
-    """Regex + NLTK based NER fallback when spaCy is unavailable due to SSL or other issues."""
+    """Regex-based NER fallback used when the spaCy model is not installed."""
 
     PERSON_PATTERNS = [
         r'\b(?:Mr|Mrs|Ms|Dr|Prof|Sir|Madam)\.?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?',
@@ -502,78 +500,26 @@ class FallbackNER:
         return entities
 
 
+SPACY_MODEL = 'en_core_web_sm'
+SPACY_MODEL_INSTALL_HINT = "pip install -r requirements.txt"
+
+
 def _try_load_spacy():
-    """Attempt to load spaCy with multiple SSL workaround strategies."""
-    # Strategy 1: Direct load (model already installed)
-    try:
-        nlp = spacy.load('en_core_web_sm')
-        logger.info("spaCy model loaded successfully.")
-        return nlp
-    except OSError:
-        logger.info("spaCy model not found locally. Attempting download...")
+    """Load the installed spaCy English model, or return None.
 
-    # Strategy 2: Download with SSL verification disabled
+    The model is installed with the other dependencies from requirements.txt,
+    pinned by version and SHA-256. This function never downloads or installs
+    anything and never changes TLS settings: a missing model means the regex
+    fallback NER is used and the user is told how to install the model.
+    """
     try:
-        import urllib.request
-        original_context = ssl._create_default_https_context
-        ssl._create_default_https_context = ssl._create_unverified_context
-        try:
-            subprocess.check_call(
-                [sys.executable, '-m', 'spacy', 'download', 'en_core_web_sm'],
-                timeout=120, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-            )
-            nlp = spacy.load('en_core_web_sm')
-            logger.info("spaCy model downloaded (SSL bypass) and loaded.")
-            return nlp
-        except Exception as e:
-            logger.warning("SSL bypass download failed: " + str(e))
-        finally:
-            ssl._create_default_https_context = original_context
-    except Exception as e:
-        logger.warning("SSL context override failed: " + str(e))
-
-    # Strategy 3: pip install with trusted hosts
-    try:
-        subprocess.check_call(
-            [sys.executable, '-m', 'pip', 'install', 'en_core_web_sm',
-             '--trusted-host', 'pypi.org',
-             '--trusted-host', 'files.pythonhosted.org',
-             '--trusted-host', 'github.com',
-             '--trusted-host', 'objects.githubusercontent.com',
-             '--no-cache-dir',
-             '-f', 'https://github.com/explosion/spacy-models/releases/expanded_assets/en_core_web_sm-3.8.0'],
-            timeout=120, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-        )
-        nlp = spacy.load('en_core_web_sm')
-        logger.info("spaCy model installed via pip (trusted hosts) and loaded.")
-        return nlp
-    except Exception as e:
-        logger.warning("Pip trusted-host install failed: " + str(e))
-
-    # Strategy 4: Direct URL download with SSL bypass
-    try:
-        import urllib.request
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        model_url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
-        tmp_path = Path("/tmp/en_core_web_sm.whl")
-        opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx))
-        urllib.request.install_opener(opener)
-        urllib.request.urlretrieve(model_url, str(tmp_path))
-        subprocess.check_call(
-            [sys.executable, '-m', 'pip', 'install', str(tmp_path)],
-            timeout=60, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-        )
-        tmp_path.unlink(missing_ok=True)
-        nlp = spacy.load('en_core_web_sm')
-        logger.info("spaCy model installed from direct download and loaded.")
-        return nlp
-    except Exception as e:
-        logger.warning("Direct URL download failed: " + str(e))
-
-    logger.warning("All spaCy download strategies failed. Using fallback NER.")
-    return None
+        nlp = spacy.load(SPACY_MODEL)
+    except OSError as e:
+        logger.warning("spaCy model %s is not installed (%s). Using fallback NER. "
+                       "Install it with: %s", SPACY_MODEL, e, SPACY_MODEL_INSTALL_HINT)
+        return None
+    logger.info("spaCy model loaded successfully.")
+    return nlp
 
 
 class NLPAnalysisEngine:
@@ -582,10 +528,6 @@ class NLPAnalysisEngine:
         self.vader = SentimentIntensityAnalyzer()
         self.nlp = _try_load_spacy()
         self.fallback_ner = FallbackNER() if self.nlp is None else None
-        if self.nlp is None:
-            logger.warning("Running with fallback NER (regex+NLTK). "
-                           "For best results, install spaCy model: "
-                           "python -m spacy download en_core_web_sm")
 
     def analyze_sentiment(self, text):
         blob = TextBlob(text)
@@ -1059,23 +1001,13 @@ class TelecomAnalyzerApp(QMainWindow):
             if self.engine.nlp is None:
                 QMessageBox.warning(
                     self, "spaCy Model Unavailable",
-                    "The spaCy NER model could not be loaded (likely due to SSL/network issues).\n\n"
-                    "The application will use a fallback NER engine (regex + NLTK patterns).\n"
+                    "The spaCy NER model " + SPACY_MODEL + " is not installed.\n\n"
+                    "The application will use a fallback NER engine (regex patterns).\n"
                     "All other features (sentiment, keywords, topics, etc.) work normally.\n\n"
-                    "To fix, run one of these commands:\n\n"
-                    "  Option 1 (standard):\n"
-                    "    python -m spacy download en_core_web_sm\n\n"
-                    "  Option 2 (SSL bypass):\n"
-                    "    pip install en_core_web_sm --trusted-host pypi.org "
-                    "--trusted-host files.pythonhosted.org\n\n"
-                    "  Option 3 (direct URL):\n"
-                    "    pip install https://github.com/explosion/spacy-models/"
-                    "releases/download/en_core_web_sm-3.8.0/"
-                    "en_core_web_sm-3.8.0-py3-none-any.whl\n\n"
-                    "  Option 4 (disable SSL verify):\n"
-                    "    pip install --trusted-host pypi.org --trusted-host "
-                    "files.pythonhosted.org en-core-web-sm -f "
-                    "https://github.com/explosion/spacy-models/releases"
+                    "To install the model, close the application and run this\n"
+                    "command from the project folder:\n\n"
+                    "    " + SPACY_MODEL_INSTALL_HINT + "\n\n"
+                    "The model is pinned by version and checksum in requirements.txt."
                 )
         except Exception as e:
             logger.error("Engine init error: " + str(e))
