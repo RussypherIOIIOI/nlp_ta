@@ -156,6 +156,8 @@ pip install pyinstaller
 pyinstaller --onefile --windowed --name "NLP-TA" telecom_transcript_analyzer.py
 The executable will be in the dist/ directory.
 
+This build is not tested. PyInstaller does not bundle the spaCy model by default, so the executable may fall back to the regex entity recognizer. The desktop window is being retired in the rebuild, which ships as a Docker image instead.
+
 Author
 Russ
 

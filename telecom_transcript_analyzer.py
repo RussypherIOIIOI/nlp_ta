@@ -518,6 +518,14 @@ def _try_load_spacy():
         logger.warning("spaCy model %s is not installed (%s). Using fallback NER. "
                        "Install it with: %s", SPACY_MODEL, e, SPACY_MODEL_INSTALL_HINT)
         return None
+    except Exception as e:
+        # A corrupt or version-incompatible model can raise ValueError,
+        # ImportError and others. Fail safe to the fallback NER rather than
+        # leaving the window without an analysis engine.
+        logger.warning("spaCy model %s could not be loaded (%s: %s). Using fallback NER. "
+                       "Reinstall it with: %s", SPACY_MODEL, type(e).__name__, e,
+                       SPACY_MODEL_INSTALL_HINT)
+        return None
     logger.info("spaCy model loaded successfully.")
     return nlp
 
