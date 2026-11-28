@@ -33,14 +33,15 @@ Telecom Analysis: Domain-specific keyword detection across 5 categories (Network
 Word Cloud Generation: Matrix-styled word clouds with green color palette
 Sentiment Trend Visualization: Scatter plots with moving average overlay
 Security
-File path validation and sanitization
-File size limits (100MB max)
+No runtime software installs: the spaCy model is pinned by version and sha256 in requirements.txt and installed with the other dependencies, never downloaded by the application
+NLTK data is downloaded by setup.sh or the command below; if it is missing when the application runs, NLTK fetches the stopwords and punkt_tab packages on first use, with TLS verification on
+TLS certificate verification is never disabled
+File extension and size checks (100MB max) before a file is read
 Encoding detection with chardet
 Null byte removal from input text
-Input validation on all file operations
 Quick Start
 Prerequisites
-Python 3.11 or newer
+Python 3.12 to 3.15 (clean installs tested on 3.12.3, 3.13.18 and 3.15.2). On 3.15, wordcloud has no prebuilt wheel yet, so pip compiles it and a C compiler is needed (on Windows, the Microsoft C++ Build Tools)
 pip (Python package manager)
 Installation
 Clone or download the project:
@@ -51,20 +52,23 @@ Create a virtual environment (recommended):
 python -m venv .venv
 source .venv/bin/activate  # Linux/macOS
 # .venv\Scripts\activate   # Windows
-Install dependencies:
+Install dependencies (this also installs the spaCy model en_core_web_sm, pinned by checksum):
 
 pip install -r requirements.txt
-Download NLP models:
+Download NLTK data:
 
-python -m spacy download en_core_web_sm
 python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab'); nltk.download('stopwords'); nltk.download('averaged_perceptron_tagger'); nltk.download('averaged_perceptron_tagger_eng'); nltk.download('vader_lexicon'); nltk.download('wordnet'); nltk.download('omw-1.4')"
 Run the application:
 
-python nlp_ta.py
+python telecom_transcript_analyzer.py
 Or use the automated setup script:
 
 chmod +x setup.sh
 ./setup.sh
+Run the tests:
+
+pip install -r requirements-dev.txt
+python -m pytest -q tests
 Usage Guide
 Loading a Transcript
 Click "Load Transcript" in the header bar or use Ctrl+O
@@ -103,15 +107,13 @@ SubRip	.srt	SubRip subtitle format with timestamps
 CSV	.csv	Comma-separated with auto-detected columns (speaker, text, timestamp)
 Project Structure
 nlp-ta/
-├── nlp_ta.py                        # Main application (single file)
-├── requirements.txt                 # Python dependencies
+├── telecom_transcript_analyzer.py   # Main application (single file)
+├── requirements.txt                 # Python dependencies, including the pinned spaCy model
+├── requirements-dev.txt             # Test dependencies
 ├── setup.sh                         # Automated setup script
-├── test_app.py                      # Component test suite
-├── README.md                        # This file
-└── samples/                         # Sample transcript files
-    ├── telecom_support_call.txt     # Customer support call transcript
-    ├── network_incident.vtt         # Network incident review (WebVTT)
-    └── customer_feedback.csv        # Multi-customer feedback (CSV)
+├── tests/
+│   └── test_safety.py               # Checks that no runtime install or TLS bypass exists
+└── README.md                        # This file
 Telecom Keyword Categories
 The analyzer detects keywords across five telecom-specific categories:
 
@@ -140,20 +142,21 @@ PySide6	Qt GUI framework (LGPL license)
 spaCy + en_core_web_sm	Named Entity Recognition, tokenization
 NLTK	Sentiment analysis (VADER), stopwords, tokenization
 TextBlob	Sentiment polarity and subjectivity
-textacy	Advanced text analysis utilities
 scikit-learn	Topic modeling (LDA), TF-IDF vectorization
+numpy	Numeric arrays for scoring and charts
 pandas	Data handling and CSV export
 matplotlib	Chart and visualization rendering
 wordcloud	Word cloud generation
 sumy	Text summarization (LSA, LexRank)
-gensim	Topic modeling support
 chardet	Automatic file encoding detection
 Packaging as Executable
 To create a standalone executable:
 
 pip install pyinstaller
-pyinstaller --onefile --windowed --name "NLP-TA" nlp_ta.py
+pyinstaller --onefile --windowed --name "NLP-TA" telecom_transcript_analyzer.py
 The executable will be in the dist/ directory.
+
+This build is not tested. PyInstaller does not bundle the spaCy model by default, so the executable may fall back to the regex entity recognizer. The desktop window is being retired in the rebuild, which ships as a Docker image instead.
 
 Author
 Russ

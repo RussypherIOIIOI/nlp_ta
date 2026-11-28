@@ -1,14 +1,21 @@
 # Telecom Transcript Analyzer - Dependencies
+# Tested with clean installs on Python 3.12, 3.13 and 3.15 (see README).
+
 # Core GUI Framework
 PySide6>=6.5.0
 
 # NLP & Text Analysis
-nltk>=3.8.1
-spacy>=3.7.0
+# nltk 3.10.4 is the first release with no open PyPI advisories.
+nltk>=3.10.4
+spacy>=3.8.0,<3.9.0
+# spaCy English model, installed here with the other dependencies so the
+# application never downloads it at runtime. pip checks the sha256 fragment;
+# it matches the checksum published on the en_core_web_sm-3.8.0 release page.
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl#sha256=1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85
 textblob>=0.18.0
-textacy>=0.13.0
 
 # Data Handling
+numpy>=1.26
 pandas>=2.1.0
 
 # Visualization
@@ -18,9 +25,9 @@ wordcloud>=1.9.0
 # Summarization
 sumy>=0.11.0
 
-# Topic Modeling
-scikit-learn>=1.3.0
-gensim>=4.3.0
+# Topic Modeling and TF-IDF
+# scikit-learn 1.5.0 fixes CVE-2024-5206.
+scikit-learn>=1.5.0
 
 # Utilities
 chardet>=5.2.0

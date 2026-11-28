@@ -45,12 +45,12 @@ echo "  Activated .venv"
 # Install dependencies
 echo -e "\n${GREEN}[3/5] Installing dependencies...${NC}"
 pip install --upgrade pip -q
-pip install -r requirements.txt -q
+# Includes the spaCy model, pinned by version and sha256 in requirements.txt.
+pip install -r requirements-dev.txt -q
 echo "  All packages installed."
 
-# Download NLP models
-echo -e "\n${GREEN}[4/5] Downloading NLP models...${NC}"
-python -m spacy download en_core_web_sm -q 2>/dev/null || python -m spacy download en_core_web_sm
+# Download NLTK data (the spaCy model was installed in step 3)
+echo -e "\n${GREEN}[4/5] Downloading NLTK data...${NC}"
 python -c "
 import nltk
 nltk.download('punkt', quiet=True)
@@ -66,8 +66,8 @@ print('  NLTK data downloaded.')
 echo "  NLP models ready."
 
 # Run tests
-echo -e "\n${GREEN}[5/5] Running component tests...${NC}"
-python test_app.py
+echo -e "\n${GREEN}[5/5] Running tests...${NC}"
+python -m pytest -q tests
 
 echo -e "\n${BRIGHT_GREEN}"
 echo "============================================================"
@@ -76,7 +76,5 @@ echo ""
 echo "  To run the application:"
 echo "    source .venv/bin/activate"
 echo "    python telecom_transcript_analyzer.py"
-echo ""
-echo "  Sample transcripts available in ./samples/"
 echo "============================================================"
 echo -e "${NC}"
