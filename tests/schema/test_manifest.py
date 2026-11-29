@@ -65,6 +65,9 @@ CONFIRMED_THRESHOLDS = {
     "entity-f1": 0.60,
     "asr-error-rate": 0.20,
     "summary-judge": 4.0,
+    # Matches the published VoxConverse v0.3 result for pyannote's 3.1 and
+    # community-1 pipelines (11.2%), scored the same strict way.
+    "diarization-error-rate": 0.112,
 }
 
 
@@ -115,3 +118,26 @@ def test_entity_benchmark_is_one_fixed_dataset_and_split():
     description = _criterion("entity-f1")["description"]
     assert "WikiANN" in description and "test split" in description
     assert "MultiCoNER" not in description
+
+
+def test_diarization_is_scored_strictly_on_a_fixed_dataset():
+    # Strict scoring: no forgiveness collar and overlapping speech is scored,
+    # the same protocol as the published pyannote figure the threshold matches.
+    criterion = _criterion("diarization-error-rate")
+    assert criterion["collar_seconds"] == 0.0
+    assert criterion["skip_overlap"] is False
+    assert criterion["dataset"] == "VoxConverse v0.3 test"
+    assert criterion["lower_is_better"] is True
+
+
+def test_placement_is_a_slot_in_agents_of_jarvis():
+    # Mirrors the research_assistant slot: a top-level folder, a CI workflow
+    # scoped to it and a service in the monorepo docker-compose.yml.
+    placement = MANIFEST["placement"]
+    assert placement["repository"] == "RussypherIOIIOI/agents_of_jarvis"
+    assert placement["path"] == "nlp_ta"
+    assert placement["ci_workflow"] == ".github/workflows/nlp-ta.yml"
+    assert placement["compose_service"] == "nlp_ta"
+    assert placement["decided"] == date(2026, 11, 29)
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "agents_of_jarvis/nlp_ta" in readme

@@ -8,9 +8,15 @@ description: >-
   identifies the language, redacts personal data, and returns sentiment,
   entities, keyphrases, topics, summaries and speaker statistics as one typed
   result.
-placement: >-
-  Own repository (RussypherIOIIOI/nlp_ta), registered with jarvis-runtime
-  through this manifest. Proposed default; awaiting the owner's decision.
+# Owner's decision: a slot inside agents_of_jarvis, laid out like the
+# research_assistant slot. This repository is the workbench until the agent
+# meets its Definition of Done, then it moves into the slot.
+placement:
+  repository: RussypherIOIIOI/agents_of_jarvis
+  path: nlp_ta
+  ci_workflow: .github/workflows/nlp-ta.yml
+  compose_service: nlp_ta
+  decided: 2026-11-29
 system_prompt: system_prompt.md
 result_schema: schema/analysis_result.schema.json
 python: ">=3.12,<3.16"

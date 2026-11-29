@@ -99,8 +99,21 @@ legacy/            the original desktop application
 
 ## Placement
 
-Proposed: this repository, registered with jarvis-runtime through
-`agent.yaml`. Awaiting the owner's decision.
+Decided by the owner on 2026-11-29: a slot inside
+[agents_of_jarvis](https://github.com/RussypherIOIIOI/agents_of_jarvis) at
+`agents_of_jarvis/nlp_ta`, laid out like the `research_assistant` slot. That
+means a top-level `nlp_ta/` folder, a CI workflow at
+`.github/workflows/nlp-ta.yml` scoped to `nlp_ta/**`, and an `nlp_ta`
+service in the monorepo `docker-compose.yml` on port 8002. jarvis-runtime
+discovers it through `agent.yaml`.
+
+This repository stays the workbench until the agent meets its Definition of
+Done; it then moves into the slot, with its history, in the Monitor and
+place phase. Two slot conventions need a deliberate exception then:
+`research_assistant` builds on a `python:3.11-slim` image and CI runs 3.12
+only, while nlp_ta requires Python 3.12 or later and is tested on 3.12 to
+3.15. And because transcripts carry personal data, the compose entry will
+publish the port on `127.0.0.1:8002` rather than all host interfaces.
 
 ## Build Log
 
@@ -110,3 +123,4 @@ Proposed: this repository, registered with jarvis-runtime through
 | 2026-11-28 | Claude | Phase 0: removed the runtime install and TLS bypass (pull request #1, merged by the owner) |
 | 2026-11-28 | Claude | Define: legacy move, result schema, language tiers, manifest, criteria, regression cases |
 | 2026-11-29 | Owner, Claude | Owner confirmed thresholds, tier 1 languages, Python 3.15 support and port 8002; Claude replaced five components that lack 3.15 support (decision 0001) |
+| 2026-11-29 | Owner, Claude | Owner set the diarization threshold to 11.2% strict on VoxConverse v0.3 and chose a slot in agents_of_jarvis; Claude tested pyannote on Python 3.15 (it does not run) and reopened the diarization provider in decision 0001 |
