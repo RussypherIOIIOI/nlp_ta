@@ -16,12 +16,15 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
 ]
 
-# Define phase: only the result schema is implemented. Model and service
-# dependencies arrive as optional extras in Build, so the core installs and
-# tests with no model downloads.
+# The text core: every dependency is pure Python (numpy aside, which has
+# wheels for 3.12 to 3.15), and nothing downloads a model. Model and service
+# providers arrive as optional extras, so the core installs and tests offline.
 dependencies = [
+    "phonenumbers>=9.0",
+    "py3langid>=0.4",
     "pydantic>=2.7",
     "pyyaml>=6.0",
+    "stopwordsiso>=0.7",
 ]
 
 [dependency-groups]
@@ -30,6 +33,9 @@ dev = [
     "pytest-socket>=0.7",
     "ruff>=0.15",
 ]
+
+[project.scripts]
+nlp-ta = "nlp_ta.cli:main"
 
 [project.urls]
 Repository = "https://github.com/RussypherIOIIOI/nlp_ta"
@@ -43,7 +49,7 @@ where = ["src"]
 include = ["nlp_ta*"]
 
 [tool.setuptools.package-data]
-nlp_ta = ["py.typed"]
+nlp_ta = ["py.typed", "data/*.yaml"]
 
 [tool.ruff]
 line-length = 100

@@ -41,7 +41,7 @@ criteria:
 
   - id: determinism
     phase: build
-    description: The same input with the same providers gives the same result, apart from trace_id and created_at.
+    description: The same input with the same providers gives the same result, apart from trace_id, created_at and the measured duration_ms of each stage in provenance.
     metric: pass
     threshold: all
     verify: uv run pytest -q tests -k determinism

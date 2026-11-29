@@ -1,0 +1,116 @@
+"""Command line: `nlp-ta analyze FILE` prints the AnalysisResult as JSON.
+
+Exit codes: 0 success, 1 the input cannot be analysed, 2 usage error,
+3 unexpected internal error. Errors go to stderr as JSON
+({"error": {"code": ..., "message": ...}}); logs go to stderr as JSON lines.
+Neither ever contains transcript text.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+from nlp_ta import __version__, schema
+from nlp_ta.config import SUMMARY_SENTENCES_DEFAULT, SUMMARY_SENTENCES_MAX, SUMMARY_SENTENCES_MIN
+from nlp_ta.errors import NlpTaError
+from nlp_ta.observability import configure_logging, get_logger
+from nlp_ta.pipeline import analyze_file
+from nlp_ta.schema import SourceFormat
+
+EXIT_OK, EXIT_INPUT, EXIT_USAGE, EXIT_INTERNAL = 0, 1, 2, 3
+
+
+def _summary_length(value: str) -> int:
+    number = int(value)
+    if not SUMMARY_SENTENCES_MIN <= number <= SUMMARY_SENTENCES_MAX:
+        raise argparse.ArgumentTypeError(
+            f"must be from {SUMMARY_SENTENCES_MIN} to {SUMMARY_SENTENCES_MAX}"
+        )
+    return number
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="nlp-ta", description=__doc__.splitlines()[0])
+    parser.add_argument("--version", action="version", version=f"nlp-ta {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    analyze = commands.add_parser("analyze", help="analyse a transcript file")
+    analyze.add_argument("file", type=Path, help="transcript: .txt, .vtt, .srt, .csv or .json")
+    analyze.add_argument("--language", help="BCP 47 tag; detected when omitted")
+    analyze.add_argument(
+        "--source-format",
+        choices=[f.value for f in SourceFormat if f is not SourceFormat.AUDIO],
+        help="override the format implied by the file name",
+    )
+    analyze.add_argument(
+        "--summary-sentences",
+        type=_summary_length,
+        default=SUMMARY_SENTENCES_DEFAULT,
+        help=f"summary length, {SUMMARY_SENTENCES_MIN} to {SUMMARY_SENTENCES_MAX} "
+        f"(default {SUMMARY_SENTENCES_DEFAULT})",
+    )
+    analyze.add_argument("--output", type=Path, help="write the JSON here instead of stdout")
+    analyze.add_argument("--log-level", default="WARNING", help="log level (default WARNING)")
+
+    schema_command = commands.add_parser("schema", help="print or write the result JSON Schema")
+    schema_command.add_argument("--write", metavar="PATH", help="write the schema to PATH")
+    return parser
+
+
+def _write_atomically(path: Path, text: str) -> None:
+    handle, temporary = tempfile.mkstemp(
+        dir=path.parent or ".", prefix=f".{path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(text)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+def _error(code: str, message: str) -> None:
+    sys.stderr.write(json.dumps({"error": {"code": code, "message": message}}) + "\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        args = _parser().parse_args(argv)
+    except SystemExit as exit_:
+        return EXIT_OK if exit_.code in (0, None) else EXIT_USAGE
+
+    if args.command == "schema":
+        return schema.main(["--write", args.write] if args.write else [])
+
+    configure_logging(args.log_level)
+    try:
+        result = analyze_file(
+            args.file,
+            source_format=args.source_format,
+            language=args.language,
+            summary_sentences=args.summary_sentences,
+        )
+    except NlpTaError as error:
+        _error(error.code, error.message)
+        return EXIT_INPUT
+    except Exception as error:  # report the type only: messages can quote input
+        get_logger("nlp_ta.cli").error("internal_error", exc_info=True)
+        _error("internal_error", f"Unexpected {type(error).__name__}; see the logs.")
+        return EXIT_INTERNAL
+
+    text = result.model_dump_json(indent=2) + "\n"
+    if args.output:
+        _write_atomically(args.output, text)
+    else:
+        sys.stdout.write(text)
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

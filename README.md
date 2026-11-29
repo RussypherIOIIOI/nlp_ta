@@ -7,20 +7,53 @@ keyphrases, topics, a summary and speaker statistics as one typed result.
 
 ## Status
 
-This branch is the rebuild of the original desktop application, which now
-lives in [`legacy/`](legacy/) until the rebuild matches it on English. The
-rebuild follows the JARVIS Agent Foundry lifecycle:
+This is the rebuild of the original desktop application, which lives in
+[`legacy/`](legacy/) until the rebuild matches it on English. The rebuild
+follows the JARVIS Agent Foundry lifecycle:
 
 | Phase | State |
 | --- | --- |
 | 0. Make main safe | Done in pull request #1 |
-| 1. Define | This branch: result schema, language policy, manifest, success criteria, regression cases |
-| 2. Build: text core | Next |
+| 1. Define | Done in pull request #2: result schema, language policy, manifest, success criteria, regression cases |
+| 2. Build: text core | This branch: ingest, language ID, redaction, keyphrases, summaries, telecom terms, CLI |
+| 2b. Build: model providers | Next: sentiment, entities, topics, GlotLID, SaT segmentation |
 | 3. Build: voice | Planned |
 | 4. Tune, 5. Evaluate, 6. Deploy, 7. Monitor and place | Planned |
 
-Nothing analyses a transcript yet. What exists is the contract the Build
-phase implements against.
+The text core analyses text transcripts offline, with no model downloads.
+Stages that need a model (sentiment, entities, topics) report `skipped` with
+a warning until the model providers land; they never return a made-up score.
+
+## Quickstart
+
+```
+uv sync
+uv run nlp-ta analyze samples/call_en.txt --summary-sentences 2
+uv run nlp-ta analyze samples/llamada_es.vtt --output result.json
+```
+
+The command prints one `AnalysisResult` as JSON. Accepted inputs are plain
+text with `Speaker: text` turns, WebVTT, SRT, CSV with a header row (`text`
+plus optional `speaker`, `start`, `end`), and JSON segment lists such as
+Whisper writes. `--language` skips detection when the language is known.
+
+What runs offline, by stage:
+
+| Stage | Offline provider | Notes |
+| --- | --- | --- |
+| ingest | built in | Unicode speaker labels, VTT voice tags, CRLF, bad rows and cues skipped with warnings |
+| language_id | py3langid | Below 0.5 confidence the language is `und`, with a warning |
+| redact | built in, phonenumbers | Email, phone, Luhn-checked cards, IBAN mod 97, IP addresses; every tier |
+| segment | rule-based splitter | Latin, Cyrillic, Arabic, Devanagari and CJK terminators, abbreviations |
+| keyphrases | frequency baseline | Stopwords from stopwords-iso; telecom terms are never stopwords |
+| summary | extractive | Highest-weighted sentences in order; each cites its segment |
+| domain | telecom term lists | en, es, pt, fr, de, it; other languages skip with a warning |
+| report | built in | Segments, words (characters for zh and ja) and talk time per speaker |
+| sentiment, entities, topics | none yet | Skipped with `provider_unavailable` |
+
+Names and street addresses are not redacted yet: they need the entity model.
+Errors go to stderr as JSON with a stable `code`; logs are JSON lines with
+the run's `trace_id` and never contain transcript text.
 
 ## What the Define phase fixes in place
 
@@ -86,8 +119,15 @@ uv run python -m nlp_ta.schema --write schema/analysis_result.schema.json
 ## Layout
 
 ```
-src/nlp_ta/        package: schema.py (result contract), languages.py (tier policy)
+src/nlp_ta/        package
+  schema.py          result contract       pipeline.py   stage orchestration
+  ingest.py          file parsers          text.py       normalise, split, tokenise
+  language_id.py     detection and tiers   redact.py     PII recognizers
+  analysis.py        keyphrases, summary   domain.py     telecom terms (data/)
+  cli.py             nlp-ta command        observability.py  JSON logs
 schema/            committed JSON Schema of AnalysisResult
+samples/           synthetic transcripts for the quickstart
+tests/core/        unit and end-to-end tests for the text core
 tests/schema/      contract tests for the schema, language policy, manifest and criteria
 tests/regression/  one case per defect found in the review
 evals/             success criteria; the evaluation runner arrives in Phase 5
@@ -124,3 +164,4 @@ publish the port on `127.0.0.1:8002` rather than all host interfaces.
 | 2026-11-28 | Claude | Define: legacy move, result schema, language tiers, manifest, criteria, regression cases |
 | 2026-11-29 | Owner, Claude | Owner confirmed thresholds, tier 1 languages, Python 3.15 support and port 8002; Claude replaced five components that lack 3.15 support (decision 0001) |
 | 2026-11-29 | Owner, Claude | Owner set the diarization threshold to 11.2% strict on VoxConverse v0.3 and chose a slot in agents_of_jarvis; Claude tested pyannote on Python 3.15 (it does not run) and reopened the diarization provider in decision 0001 |
+| 2026-11-29 | Claude | Build, text core: parsers, normalisation and splitting, offline language ID, redaction, keyphrases, extractive summary, telecom terms, pipeline, JSON logging, CLI; 10 of the 11 regression cases pass; the German and Japanese sentiment case waits for the model providers |

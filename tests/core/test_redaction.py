@@ -1,0 +1,91 @@
+"""Deterministic redaction of formatted identifiers (criterion pii-formatted-recall).
+
+The synthetic values are reserved or published test values: Visa and
+Mastercard test card numbers, the IBAN examples from the ECBS registry, US
+555-01xx and UK Ofcom drama numbers, and documentation IP ranges.
+"""
+
+import pytest
+
+from nlp_ta.redact import SpeakerRedactor, find_pii, redact, strip_placeholders
+
+# (text, language, kind, value) for every identifier in the synthetic set.
+SYNTHETIC_PII = [
+    ("Write to jane.doe+billing@example.com today", "en", "email", "jane.doe+billing@example.com"),
+    ("Mi correo es josé.pérez@ejemplo.es", "es", "email", "josé.pérez@ejemplo.es"),
+    ("Call me on +1 202-555-0143 please", "en", "phone", "+1 202-555-0143"),
+    ("My number is (415) 555-2671", "en", "phone", "(415) 555-2671"),
+    ("Ring 020 7946 0958 after five", "en", "phone", "020 7946 0958"),
+    ("Llámeme al 612 34 56 78", "es", "phone", "612 34 56 78"),
+    ("Mein Handy: +49 30 901820", "de", "phone", "+49 30 901820"),
+    ("Mon numéro est le 01 23 45 67 89", "fr", "phone", "01 23 45 67 89"),
+    ("電話番号は03-1234-5678です", "ja", "phone", "03-1234-5678"),
+    ("Card 4111 1111 1111 1111 expired", "en", "card", "4111 1111 1111 1111"),
+    ("Tarjeta 5555-5555-5555-4444 rechazada", "es", "card", "5555-5555-5555-4444"),
+    ("Pay 4012888888881881 now", "en", "card", "4012888888881881"),
+    ("IBAN GB82 WEST 1234 5698 7654 32 please", "en", "iban", "GB82 WEST 1234 5698 7654 32"),
+    ("Konto DE89370400440532013000 belasten", "de", "iban", "DE89370400440532013000"),
+    ("Router at 192.0.2.17 is down", "en", "ip", "192.0.2.17"),
+    ("Address 2001:db8::8a2e:370:7334 fails", "en", "ip", "2001:db8::8a2e:370:7334"),
+]
+
+
+@pytest.mark.parametrize(("text", "language", "kind", "value"), SYNTHETIC_PII)
+def test_redaction_finds_every_formatted_identifier(text, language, kind, value):
+    spans = find_pii(text, language)
+    assert [(span.kind, text[span.start : span.end]) for span in spans] == [(kind, value)]
+
+
+@pytest.mark.parametrize(("text", "language", "kind", "value"), SYNTHETIC_PII)
+def test_redaction_replaces_the_value_and_counts_it(text, language, kind, value):
+    redacted, counts = redact(text, language)
+    assert value not in redacted
+    assert f"[{kind.upper()}]" in redacted
+    assert counts == {kind: 1}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The call was at 10:30 on 2026-11-29 and lasted 12:05 minutes.",
+        "Order 12345 cost $1,299.99 and invoice INV-2026-0042 is open.",
+        "Version 4.2.1 of the app, ticket #98765, room 101.",
+        "Card ending 1111 and 4111 1111 1111 1112 (fails the Luhn check).",
+        "The account GB00 WEST 1234 5698 7654 32 has a bad checksum.",
+        "Ratio 3:2:1 and the time 10:30:45 are not addresses.",
+    ],
+)
+def test_redaction_leaves_ordinary_numbers_alone(text):
+    assert find_pii(text, "en") == []
+
+
+def test_overlapping_matches_keep_the_most_specific_kind():
+    # A card number is also a run of digits phone matching could claim.
+    text = "4111111111111111"
+    assert [span.kind for span in find_pii(text, "en")] == ["card"]
+
+
+def test_counts_cover_several_kinds():
+    text = "Mail a@example.com or b@example.org, card 4111 1111 1111 1111."
+    redacted, counts = redact(text, "en")
+    assert redacted == "Mail [EMAIL] or [EMAIL], card [CARD]."
+    assert counts == {"email": 2, "card": 1}
+
+
+def test_placeholders_can_be_stripped_before_analysis():
+    assert strip_placeholders("Call [PHONE] about the [CARD] and [PHONE 2]").split() == [
+        "Call",
+        "about",
+        "the",
+        "and",
+    ]
+
+
+def test_speaker_labels_with_identifiers_get_stable_numbered_placeholders():
+    speakers = SpeakerRedactor("en")
+    assert speakers.redact("Agent") == "Agent"
+    assert speakers.redact("+1 202-555-0143") == "[PHONE 1]"
+    assert speakers.redact("jane@example.com") == "[EMAIL 1]"
+    assert speakers.redact("+1 202-555-0143") == "[PHONE 1]"
+    assert speakers.redact("+44 20 7946 0958") == "[PHONE 2]"
+    assert speakers.counts == {"phone": 2, "email": 1}
