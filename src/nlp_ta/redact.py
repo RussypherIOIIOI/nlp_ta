@@ -19,9 +19,11 @@ original text is never stored, logged or returned.
 
 from __future__ import annotations
 
+import bisect
 import ipaddress
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
 from importlib.resources import files
@@ -38,9 +40,14 @@ _PRIORITY = {kind: rank for rank, kind in enumerate(KINDS)}
 
 PLACEHOLDER_PATTERN = re.compile(r"\[(?:EMAIL|PHONE|CARD|IBAN|IP|NAME|ADDRESS)(?: \d+)?\]")
 
-_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}(?![\w-])")
+# A line break may follow the "@" or a dot, where wrapped text usually
+# breaks an address.
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@\n?[\w-]+(?:\.\n?[\w-]+)*\.\n?[^\W\d_]{2,}(?![\w-])")
+# Case-insensitive: people type IBANs in lower case too. The mod 97 check
+# keeps ordinary words out.
 _IBAN = re.compile(
-    r"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?(?![A-Za-z0-9])"
+    r"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?(?![A-Za-z0-9])",
+    re.IGNORECASE,
 )
 _CARD = re.compile(r"(?<![\d.,-])\d(?:[ -]?\d){12,18}(?![\d,-]|\.\d)")
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
@@ -71,11 +78,19 @@ def find_pii(text: str, language: str) -> list[Span]:
         *_ips(text),
         *_phones(text, language),
     ]
+    # Kept sorted by start, so each candidate is checked against its two
+    # neighbours only: O(n log n) however many identifiers a text holds.
     chosen: list[Span] = []
+    starts: list[int] = []
     for span in sorted(candidates, key=lambda s: (_PRIORITY[s.kind], s.start - s.end, s.start)):
-        if all(span.end <= other.start or span.start >= other.end for other in chosen):
-            chosen.append(span)
-    return sorted(chosen)
+        position = bisect.bisect_left(starts, span.start)
+        if position > 0 and chosen[position - 1].end > span.start:
+            continue
+        if position < len(chosen) and chosen[position].start < span.end:
+            continue
+        chosen.insert(position, span)
+        starts.insert(position, span.start)
+    return chosen
 
 
 def redact(text: str, language: str) -> tuple[str, Counter[str]]:
@@ -105,9 +120,14 @@ class SpeakerRedactor:
     "[PHONE 2]") so different speakers stay distinct after redaction.
     """
 
-    def __init__(self, language: str) -> None:
+    def __init__(self, language: str, reserved: Iterable[str] = ()) -> None:
         self._language = language
         self._labels: dict[str, str] = {}
+        # Labels already present in the transcript. A generated placeholder
+        # skips these, so a literal "[PHONE 1]" speaker is never merged with a
+        # redacted one.
+        self._taken: set[str] = set(reserved)
+        self._next: Counter[str] = Counter()
         self.counts: Counter[str] = Counter()
 
     def redact(self, label: str) -> str:
@@ -121,7 +141,12 @@ class SpeakerRedactor:
             # it ("Dial-in user") rarely helps and may hold a name.
             kind = spans[0].kind
             self.counts[kind] += 1
-            replacement = f"[{kind.upper()} {self.counts[kind]}]"
+            while True:
+                self._next[kind] += 1
+                replacement = f"[{kind.upper()} {self._next[kind]}]"
+                if replacement not in self._taken:
+                    break
+            self._taken.add(replacement)
         self._labels[label] = replacement
         return replacement
 
@@ -133,7 +158,7 @@ def _emails(text: str) -> list[Span]:
 def _ibans(text: str) -> list[Span]:
     spans = []
     for match in _IBAN.finditer(text):
-        compact = match.group().replace(" ", "")
+        compact = match.group().replace(" ", "").upper()
         if 15 <= len(compact) <= 34 and _iban_checksum_ok(compact):
             spans.append(Span(match.start(), match.end(), "iban"))
     return spans

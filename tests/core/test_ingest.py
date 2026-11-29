@@ -217,3 +217,36 @@ def test_decode_handles_byte_order_marks_and_rejects_other_encodings():
     with pytest.raises(InputError) as caught:
         decode("caf\u00e9".encode("latin-1"))
     assert caught.value.code == "not_utf8"
+
+
+def test_repeated_warnings_are_capped_with_a_summary():
+    rows = "speaker,text\n" + "broken\n" * 500 + "Agent,Hello\n"
+    transcript, warnings = _parse(rows, SourceFormat.CSV)
+    codes = [w.code for w in warnings]
+    assert codes.count("row_skipped") == 20
+    summary = [w for w in warnings if w.code == "warnings_truncated"]
+    assert len(summary) == 1 and "480" in summary[0].message
+
+
+@pytest.mark.parametrize(
+    ("content", "source_format"),
+    [
+        ("1\n00:75:00,000 --> 00:76:00,000\nHi\n\n2\n00:00:01,000 --> 00:00:02,000\nOk\n", "srt"),
+        (
+            "WEBVTT\n\n00:00:61.000 --> 00:01:02.000\nHi\n\n00:00:01.000 --> 00:00:02.000\nOk\n",
+            "vtt",
+        ),
+    ],
+)
+def test_subtitle_times_out_of_range_are_rejected(content, source_format):
+    transcript, warnings = _parse(content, source_format)
+    assert [s.text for s in transcript.segments] == ["Ok"]
+    assert [w.code for w in warnings] == ["cue_skipped"]
+
+
+def test_out_of_range_clock_values_are_invalid_in_csv_and_text():
+    transcript, warnings = _parse("speaker,text,start\nAgent,Hi,1:75\n", SourceFormat.CSV)
+    assert transcript.segments[0].start_seconds is None
+    assert [w.code for w in warnings] == ["invalid_time"]
+    transcript, _ = _parse("[00:99] Agent: Hi\n", SourceFormat.TXT)
+    assert transcript.segments[0].start_seconds is None

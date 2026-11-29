@@ -140,3 +140,31 @@ def test_ipv6_addresses_are_redacted_whole_including_embedded_ipv4(text, value):
     redacted, counts = redact(text, "en")
     assert counts == {"ip": 1}
     assert value not in redacted and ".0.2." not in redacted
+
+
+# Second review round ---------------------------------------------------------
+
+
+def test_lowercase_ibans_are_redacted():
+    redacted, counts = redact("iban gb82 west 1234 5698 7654 32 ok", "en")
+    assert counts == {"iban": 1} and "1234" not in redacted
+
+
+@pytest.mark.parametrize(
+    "text", ["mail jane.doe@\nexample.com now", "mail jane.doe@example.\ncom now"]
+)
+def test_emails_wrapped_at_their_natural_break_points_are_redacted(text):
+    redacted, counts = redact(text, "en")
+    assert counts == {"email": 1} and "jane" not in redacted
+
+
+def test_generated_speaker_placeholders_never_collide_with_literal_labels():
+    speakers = SpeakerRedactor("en", reserved={"[PHONE 1]", "Agent"})
+    assert speakers.redact("[PHONE 1]") == "[PHONE 1]"
+    assert speakers.redact("+1 202-555-0143") == "[PHONE 2]"
+
+
+def test_many_identifiers_in_one_text_are_all_redacted():
+    text = " ".join(f"user{i}@example.com" for i in range(2000))
+    redacted, counts = redact(text, "en")
+    assert counts == {"email": 2000} and "@" not in redacted

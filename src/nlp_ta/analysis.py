@@ -17,6 +17,7 @@ from collections import Counter
 from collections.abc import Sequence
 
 from nlp_ta.config import KEYPHRASES_MAX
+from nlp_ta.domain import lexicon_words
 from nlp_ta.errors import ProviderUnavailable
 from nlp_ta.languages import primary_subtag
 from nlp_ta.redact import strip_placeholders
@@ -37,8 +38,11 @@ def _is_cjk_token(token: str) -> bool:
 
 def _content(token: str, stop: frozenset[str], language: str) -> bool:
     """Whether a token can be part of a keyphrase or carry summary weight."""
-    if token in stop or token.isdigit() or any(char.isdigit() for char in token):
+    if token in stop:
         return False
+    if any(char.isdigit() for char in token):
+        # Numbers and codes are not keyphrases, except telecom terms such as 4g.
+        return token in lexicon_words(language)
     if _is_cjk_token(token):
         if language == "ja":
             # Hiragana runs are mostly particles and inflections.
@@ -63,10 +67,16 @@ def _chinese_pieces(token: str, stop: frozenset[str]) -> list[str]:
     for piece in pieces:
         # Without a dictionary, long runs are split into two-character words,
         # the most common length of a Chinese word.
-        out.extend(
-            [piece] if len(piece) <= 4 else [piece[i : i + 2] for i in range(0, len(piece) - 1, 2)]
-        )
+        out.extend([piece] if len(piece) <= 4 else _pairs(piece))
     return out
+
+
+def _pairs(run: str) -> list[str]:
+    """Two-character pieces; an odd run ends with one three-character piece."""
+    pieces = [run[i : i + 2] for i in range(0, len(run) - 1, 2)]
+    if len(run) % 2:
+        pieces[-1] += run[-1]
+    return pieces
 
 
 def _fragments(text: str) -> list[str]:

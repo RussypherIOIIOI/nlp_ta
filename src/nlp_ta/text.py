@@ -12,8 +12,11 @@ changes only encoding and spacing, never the words.
 
 from __future__ import annotations
 
+import re
+import sys
 import unicodedata
 from collections.abc import Iterator
+from functools import cache
 
 from nlp_ta.languages import primary_subtag
 
@@ -72,45 +75,91 @@ _ABBREVIATIONS: dict[str, frozenset[str]] = {
     "ru": frozenset({"т.е", "т.д", "т.п", "г", "ул", "см", "др"}),
 }
 
+# Languages that write ordinals with a full stop ("am 3. Mai"). A number of
+# one or two digits followed by a full stop and a month name continues the
+# sentence. Other ordinals stay ambiguous with a sentence ending in a number.
+_ORDINAL_MONTHS: dict[str, frozenset[str]] = {
+    "de": frozenset(
+        {
+            "januar",
+            "jänner",
+            "februar",
+            "märz",
+            "april",
+            "mai",
+            "juni",
+            "juli",
+            "august",
+            "september",
+            "oktober",
+            "november",
+            "dezember",
+            "jan",
+            "feb",
+            "mär",
+            "apr",
+            "jun",
+            "jul",
+            "aug",
+            "sep",
+            "sept",
+            "okt",
+            "nov",
+            "dez",
+        }
+    ),
+}
+
 _CJK_LANGUAGES = frozenset({"ja", "zh"})
 
 
 def normalise(text: str, language: str) -> str:
     """Unicode NFC, unified line endings and single spaces; words untouched.
 
-    `language` is accepted so per-language rules can be added without
+    Works on whole strings with str.translate and regular expressions, never a
+    per-character list, so a file at the size limit does not multiply its
+    memory. `language` is accepted so per-language rules can be added without
     changing callers; no current rule depends on it.
     """
     del language
     text = unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
-    kept = []
-    for char in text:
-        if char in _INVISIBLE:
-            continue
-        if char == "\n":
-            kept.append(char)
-        elif char.isspace():
-            kept.append(" ")
-        elif unicodedata.category(char) in {"Cc", "Cf"} and char not in _KEEP_FORMAT:
-            continue
-        else:
-            kept.append(char)
-    lines = ("".join(kept)).split("\n")
-    return "\n".join(" ".join(line.split()) for line in lines).strip("\n")
+    text = text.translate(_drop_table())
+    text = _HORIZONTAL_SPACE.sub(" ", text)
+    return _SPACE_AROUND_NEWLINE.sub("\n", text).strip(" \n")
+
+
+_HORIZONTAL_SPACE = re.compile(r"[^\S\n]+")
+_SPACE_AROUND_NEWLINE = re.compile(r" ?\n ?")
+
+
+@cache
+def _drop_table() -> dict[int, None]:
+    """Code points normalise() deletes: invisible marks and control or format
+    characters, except whitespace (turned into spaces) and the joiners."""
+    table: dict[int, None] = {ord(char): None for char in _INVISIBLE}
+    for code in range(sys.maxunicode + 1):
+        char = chr(code)
+        if (
+            unicodedata.category(char) in {"Cc", "Cf"}
+            and not char.isspace()
+            and char not in _KEEP_FORMAT
+        ):
+            table[code] = None
+    return table
 
 
 def split_sentences(text: str, language: str) -> list[str]:
     """Split text into sentences. Line breaks always end a sentence."""
-    abbreviations = _ABBREVIATIONS["common"] | _ABBREVIATIONS.get(
-        primary_subtag(language), frozenset()
-    )
+    code = primary_subtag(language)
+    abbreviations = _ABBREVIATIONS["common"] | _ABBREVIATIONS.get(code, frozenset())
+    months = _ORDINAL_MONTHS.get(code, frozenset())
     sentences: list[str] = []
     for line in text.split("\n"):
-        sentences.extend(_split_line(line, abbreviations))
+        sentences.extend(_split_line(line, abbreviations, months))
     return sentences
 
 
-def _split_line(line: str, abbreviations: frozenset[str]) -> Iterator[str]:
+def _split_line(line: str, abbreviations: frozenset[str], months: frozenset[str]) -> Iterator[str]:
     start = 0
     position = 0
     length = len(line)
@@ -128,7 +177,10 @@ def _split_line(line: str, abbreviations: frozenset[str]) -> Iterator[str]:
         while end < length and line[end] in _CLOSERS:
             end += 1
         at_boundary = end == length or line[end].isspace()
-        if hard or (at_boundary and not _is_abbreviation(line, start, position, abbreviations)):
+        continues = _is_abbreviation(line, start, position, abbreviations) or _is_ordinal_date(
+            line, start, position, end, months
+        )
+        if hard or (at_boundary and not continues):
             sentence = line[start:end].strip()
             if sentence:
                 yield sentence
@@ -150,6 +202,20 @@ def _is_abbreviation(line: str, start: int, stop: int, abbreviations: frozenset[
     if len(word) == 1 and word.isalpha() and word.isupper():
         return True
     return word.casefold() in abbreviations
+
+
+def _is_ordinal_date(line: str, start: int, stop: int, end: int, months: frozenset[str]) -> bool:
+    """Whether "3." at `stop` is an ordinal day followed by a month name."""
+    if not months or line[stop] != "." or end != stop + 1:
+        return False
+    word_start = stop
+    while word_start > start and not line[word_start - 1].isspace():
+        word_start -= 1
+    number = line[word_start:stop]
+    if not (number.isdigit() and len(number) <= 2):
+        return False
+    following = line[end:].split(maxsplit=1)
+    return bool(following) and following[0].strip(".,;:").casefold() in months
 
 
 def _is_word_char(char: str) -> bool:

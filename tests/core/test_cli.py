@@ -88,3 +88,31 @@ def test_unknown_log_level_is_a_usage_error(call, tmp_path):
     assert main(["analyze", str(call), "--log-level", "verbose"]) == EXIT_USAGE
     target = str(tmp_path / "out.json")
     assert main(["analyze", str(call), "--log-level", "debug", "--output", target]) == EXIT_OK
+
+
+def test_usage_errors_are_json_on_stderr(call, capsys):
+    assert main(["analyze", str(call), "--summary-sentences", "0"]) == EXIT_USAGE
+    error = json.loads(capsys.readouterr().err.splitlines()[-1])["error"]
+    assert error["code"] == "usage" and "summary-sentences" in error["message"]
+
+
+def test_output_may_not_overwrite_the_input(call, capsys):
+    before = call.read_text(encoding="utf-8")
+    assert main(["analyze", str(call), "--output", str(call)]) == EXIT_USAGE
+    assert (
+        json.loads(capsys.readouterr().err.splitlines()[-1])["error"]["code"] == "output_is_input"
+    )
+    assert call.read_text(encoding="utf-8") == before
+
+
+def test_schema_write_failure_is_a_structured_error(tmp_path, capsys):
+    target = tmp_path / "missing" / "schema.json"
+    assert main(["schema", "--write", str(target)]) == EXIT_INPUT
+    assert json.loads(capsys.readouterr().err.splitlines()[-1])["error"]["code"] == "output_failed"
+
+
+def test_invalid_language_is_an_input_error(call, capsys):
+    assert main(["analyze", str(call), "--language", "!!"]) == EXIT_INPUT
+    assert (
+        json.loads(capsys.readouterr().err.splitlines()[-1])["error"]["code"] == "invalid_language"
+    )

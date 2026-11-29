@@ -245,3 +245,57 @@ def test_language_without_phone_regions_warns_on_the_redact_stage():
     assert warning.stage is Stage.REDACT
     known = _analyse()
     assert "phone_regions_unknown" not in {w.code for w in known.warnings}
+
+
+def test_every_result_says_names_are_not_redacted_yet():
+    result = _analyse()
+    assert ("names_not_redacted", Stage.REDACT) in {(w.code, w.stage) for w in result.warnings}
+
+
+def test_invalid_caller_language_is_an_input_error():
+    with pytest.raises(InputError) as caught:
+        _analyse(language="!!")
+    assert caught.value.code == "invalid_language"
+
+
+def test_speaker_stats_ignore_placeholders_and_merge_overlapping_cues():
+    content = (
+        "WEBVTT\n\n"
+        "00:00:00.000 --> 00:00:04.000\n<v Agent>Call +1 202-555-0143 now</v>\n\n"
+        "00:00:02.000 --> 00:00:06.000\n<v Agent>Still talking</v>\n"
+    )
+    result = _analyse(content, source_format="vtt", language="en")
+    (agent,) = result.speakers
+    assert agent.word_count == 4
+    assert agent.talk_time_seconds == 6.0
+
+
+def test_literal_placeholder_speakers_stay_distinct_from_redacted_ones():
+    content = "speaker,text\n[PHONE 1],Hello\n+1 202-555-0143,Hi\n"
+    result = _analyse(content, source_format="csv")
+    assert [s.speaker for s in result.speakers] == ["[PHONE 1]", "[PHONE 2]"]
+
+
+def test_directories_and_unreadable_paths_are_input_errors(tmp_path):
+    folder = tmp_path / "folder.txt"
+    folder.mkdir()
+    with pytest.raises(InputError) as caught:
+        analyze_file(folder)
+    assert caught.value.code == "not_a_file"
+
+
+def test_files_are_read_with_a_hard_size_bound(tmp_path, monkeypatch):
+    path = tmp_path / "call.txt"
+    path.write_text("Agent: hello there", encoding="utf-8")
+    # stat() reports a small size, as if the file grew after the check.
+    monkeypatch.setattr("nlp_ta.pipeline.MAX_TEXT_FILE_BYTES", 8)
+    real_stat = type(path).stat
+
+    def small_stat(self, *args, **kwargs):
+        result = real_stat(self, *args, **kwargs)
+        return type("Stat", (), {"st_size": 1, "st_mode": result.st_mode})()
+
+    monkeypatch.setattr(type(path), "stat", small_stat)
+    with pytest.raises(InputError) as caught:
+        analyze_file(path)
+    assert caught.value.code == "file_too_large"

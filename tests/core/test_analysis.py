@@ -44,8 +44,21 @@ def test_keyphrases_rank_repeated_content_first_and_score_from_zero_to_one():
 
 
 def test_keyphrases_skip_numbers_and_single_letters():
-    phrases = keyphrases("Plan 2 costs 40 a month, plan B costs more.", "en")
-    assert all(not word.isdigit() and len(word) > 1 for p in phrases for word in p.text.split())
+    phrases = [p.text for p in keyphrases("Plan 2 costs 40 a month, plan B costs more.", "en")]
+    assert {"costs", "month"} <= set(phrases)
+    assert all(not word.isdigit() and len(word) > 1 for p in phrases for word in p.split())
+
+
+def test_alphanumeric_telecom_terms_are_keyphrases():
+    phrases = [p.text for p in keyphrases("My 4G signal drops and 5G is missing. 4G again.", "en")]
+    assert "4g" in phrases and "5g" in phrases
+
+
+def test_odd_length_han_runs_keep_every_character():
+    from nlp_ta.analysis import _chinese_pieces
+
+    assert "".join(_chinese_pieces("中华人民共和国", frozenset())) == "中华人民共和国"
+    assert all(len(piece) >= 2 for piece in _chinese_pieces("中华人民共和国", frozenset()))
 
 
 def test_keyphrases_are_capped_and_deterministic():

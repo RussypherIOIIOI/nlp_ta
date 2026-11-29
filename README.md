@@ -51,7 +51,16 @@ What runs offline, by stage:
 | report | built in | Segments, words (characters for zh and ja) and talk time per speaker |
 | sentiment, entities, topics | none yet | Skipped with `provider_unavailable` |
 
-Names and street addresses are not redacted yet: they need the entity model.
+Redaction limits, stated on every result as warnings where they apply:
+
+- Names and street addresses are not redacted yet: they need the entity
+  model. Every result carries a `names_not_redacted` warning until it lands.
+- Phone numbers written without a `+` are found in the national formats of
+  the transcript language's countries (`src/nlp_ta/data/phone_regions.yaml`).
+  A national-format number from an unrelated country is indistinguishable
+  from an order or account number and is not redacted; international
+  numbers are found whatever the language. Languages with no country of
+  their own, and undetermined text, get a `phone_regions_unknown` warning.
 Errors go to stderr as JSON with a stable `code`; logs are JSON lines with
 the run's `trace_id` and never contain transcript text.
 

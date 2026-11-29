@@ -12,6 +12,7 @@ not analysed as whichever language scored highest.
 
 from __future__ import annotations
 
+import re
 from functools import cache
 from importlib.metadata import version
 from pathlib import Path
@@ -20,10 +21,14 @@ import stopwordsiso
 from py3langid import langid
 
 from nlp_ta.config import LANGUAGE_CONFIDENCE_FLOOR
+from nlp_ta.errors import InputError
 from nlp_ta.languages import LanguageTier, canonical_tag, primary_subtag, tier_for
 from nlp_ta.schema import LanguageDetection
 
 UNDETERMINED = "und"
+# The LanguageTag shape from nlp_ta.schema, checked here so a bad tag from a
+# caller is an input error rather than a validation failure deep inside.
+_TAG = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 # Enough text to identify a language reliably; longer input adds time only.
 _SAMPLE_CHARS = 20_000
 
@@ -57,7 +62,12 @@ def identify(text: str, language: str | None = None) -> tuple[LanguageDetection,
     Returns the detection and whether it fell below the confidence floor.
     """
     if language:
-        tag = canonical_tag(language)
+        tag = canonical_tag(language.strip())
+        if not _TAG.fullmatch(tag):
+            raise InputError(
+                "invalid_language",
+                "The language must be a BCP 47 tag such as en, pt-BR or zh-Hant.",
+            )
         return LanguageDetection(
             language=tag, confidence=1.0, tier=tier(tag), detector="caller"
         ), False

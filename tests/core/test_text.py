@@ -78,3 +78,24 @@ def test_word_count_counts_characters_for_chinese_and_japanese():
     assert count_words("The router is broken", "en") == 4
     assert count_words("网络断了", "zh") == 4
     assert count_words("ルーター is 壊れた", "ja") == 8
+
+
+def test_german_ordinal_dates_do_not_end_sentences():
+    assert split_sentences("Er kommt am 3. Mai zurück. Dann rufe ich an.", "de") == [
+        "Er kommt am 3. Mai zurück.",
+        "Dann rufe ich an.",
+    ]
+
+
+def test_numbers_at_the_end_of_a_sentence_still_end_it():
+    assert split_sentences("The total was 30. Then he left.", "en") == [
+        "The total was 30.",
+        "Then he left.",
+    ]
+
+
+def test_normalise_handles_controls_in_large_text_without_per_character_lists():
+    text = ("Agent:  hello​ world\x07  \r\n" * 20_000).strip()
+    result = normalise(text, "en")
+    assert result.splitlines()[0] == "Agent: hello world"
+    assert len(result.splitlines()) == 20_000

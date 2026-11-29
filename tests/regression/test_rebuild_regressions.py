@@ -51,7 +51,12 @@ def test_normalise_keeps_line_openers():
 
 # Finding 4
 def test_japanese_sentences_are_split():
-    assert len(_call("text", "split_sentences", cases.JAPANESE_FOUR_SENTENCES, "ja")) == 4
+    assert _call("text", "split_sentences", cases.JAPANESE_FOUR_SENTENCES, "ja") == [
+        "インターネットが繋がりません。",
+        "昨日から使えません。",
+        "料金を返してください。",
+        "とても困っています。",
+    ]
 
 
 # Finding 6

@@ -1,7 +1,8 @@
 """Command line: `nlp-ta analyze FILE` prints the AnalysisResult as JSON.
 
 Exit codes: 0 success, 1 the input cannot be analysed or the output cannot be
-written, 2 usage error, 3 unexpected internal error. Errors go to stderr as JSON
+written, 2 usage error, 3 unexpected internal error. Errors, usage errors
+included, go to stderr as JSON
 ({"error": {"code": ..., "message": ...}}); logs go to stderr as JSON lines.
 Neither ever contains transcript text.
 """
@@ -14,6 +15,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from typing import NoReturn
 
 from nlp_ta import __version__, schema
 from nlp_ta.config import SUMMARY_SENTENCES_DEFAULT, SUMMARY_SENTENCES_MAX, SUMMARY_SENTENCES_MIN
@@ -35,8 +37,20 @@ def _summary_length(value: str) -> int:
     return number
 
 
+class _UsageError(Exception):
+    """A command-line usage error, reported in the JSON error envelope."""
+
+
+class _Parser(argparse.ArgumentParser):
+    # argparse prints plain text and exits on a usage error; raise instead so
+    # main() can report it as {"error": {"code": "usage", ...}} like any other.
+    # Subcommand parsers inherit this class.
+    def error(self, message: str) -> NoReturn:
+        raise _UsageError(f"{self.prog}: {message}")
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="nlp-ta", description=__doc__.splitlines()[0])
+    parser = _Parser(prog="nlp-ta", description=__doc__.splitlines()[0])
     parser.add_argument("--version", action="version", version=f"nlp-ta {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -82,6 +96,13 @@ def _write_atomically(path: Path, text: str) -> None:
         raise
 
 
+def _same_file(first: Path, second: Path) -> bool:
+    try:
+        return first.exists() and second.exists() and first.samefile(second)
+    except OSError:
+        return first.resolve() == second.resolve()
+
+
 def _error(code: str, message: str) -> None:
     sys.stderr.write(json.dumps({"error": {"code": code, "message": message}}) + "\n")
 
@@ -89,11 +110,22 @@ def _error(code: str, message: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     try:
         args = _parser().parse_args(argv)
-    except SystemExit as exit_:
+    except _UsageError as error:
+        _error("usage", f"{error} (see nlp-ta --help)")
+        return EXIT_USAGE
+    except SystemExit as exit_:  # --help and --version
         return EXIT_OK if exit_.code in (0, None) else EXIT_USAGE
 
     if args.command == "schema":
-        return schema.main(["--write", args.write] if args.write else [])
+        try:
+            return schema.main(["--write", args.write] if args.write else [])
+        except OSError as error:
+            _error("output_failed", f"The schema could not be written ({type(error).__name__}).")
+            return EXIT_INPUT
+
+    if args.output and _same_file(args.output, args.file):
+        _error("output_is_input", "--output names the input transcript; choose another path.")
+        return EXIT_USAGE
 
     configure_logging(args.log_level)
     try:

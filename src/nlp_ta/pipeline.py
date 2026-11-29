@@ -38,7 +38,7 @@ from nlp_ta.errors import InputError, ProviderUnavailable
 from nlp_ta.ingest import decode, detect_format, parse_text
 from nlp_ta.language_id import identify
 from nlp_ta.observability import get_logger
-from nlp_ta.redact import SpeakerRedactor, phone_regions, redact
+from nlp_ta.redact import SpeakerRedactor, phone_regions, redact, strip_placeholders
 from nlp_ta.schema import (
     AnalysisResult,
     AnalysisWarning,
@@ -187,6 +187,14 @@ def analyze_text(
 
     with run.stage(Stage.REDACT, "pii-recognizers", f"phonenumbers {version('phonenumbers')}"):
         transcript, report = _redact(raw, tag)
+        # Names and street addresses need the entity model; say so on every
+        # result rather than let redaction.applied imply they were covered.
+        run.warn(
+            Stage.REDACT,
+            "names_not_redacted",
+            "Names and street addresses are not redacted: no entity model is installed. "
+            "Formatted identifiers (email, phone, card, IBAN, IP) are.",
+        )
         if not phone_regions(tag)[1]:
             run.warn(
                 Stage.REDACT,
@@ -279,26 +287,38 @@ def analyze_file(path: str | Path, **options: object) -> AnalysisResult:
     The format comes from the file name unless `source_format` is given.
     """
     file = Path(path)
+    too_large = InputError(
+        "file_too_large", f"Text transcripts are limited to {MAX_TEXT_FILE_MB} MB."
+    )
     try:
-        size = file.stat().st_size
-    except FileNotFoundError:
-        raise InputError("file_not_found", "The transcript file does not exist.") from None
-    if size > MAX_TEXT_FILE_BYTES:
+        if not file.exists():
+            raise InputError("file_not_found", "The transcript file does not exist.")
+        if not file.is_file():
+            raise InputError("not_a_file", "The transcript path is not a regular file.")
+        if file.stat().st_size > MAX_TEXT_FILE_BYTES:
+            raise too_large
+        source_format = SourceFormat(options.pop("source_format", None) or detect_format(file.name))
+        if source_format is SourceFormat.AUDIO:
+            raise InputError(
+                "unsupported_format",
+                "Audio transcription arrives with the voice phase; pass a text transcript for now.",
+            )
+        # Read at most one byte past the limit, so a file that grew after the
+        # size check is still refused without being loaded whole.
+        with file.open("rb") as stream:
+            data = stream.read(MAX_TEXT_FILE_BYTES + 1)
+    except OSError as error:
         raise InputError(
-            "file_too_large", f"Text transcripts are limited to {MAX_TEXT_FILE_MB} MB."
-        )
-    source_format = SourceFormat(options.pop("source_format", None) or detect_format(file.name))
-    if source_format is SourceFormat.AUDIO:
-        raise InputError(
-            "unsupported_format",
-            "Audio transcription arrives with the voice phase; pass a text transcript for now.",
-        )
-    content = decode(file.read_bytes())
+            "file_unreadable", f"The transcript file could not be read ({type(error).__name__})."
+        ) from None
+    if len(data) > MAX_TEXT_FILE_BYTES:
+        raise too_large
+    content = decode(data)
     return analyze_text(content, source_format=source_format, source_name=file.name, **options)  # type: ignore[arg-type]
 
 
 def _redact(raw: Transcript, language: str) -> tuple[Transcript, RedactionReport]:
-    speakers = SpeakerRedactor(language)
+    speakers = SpeakerRedactor(language, reserved=raw.speakers())
     counts: Counter[str] = Counter()
     segments = []
     for segment in raw.segments:
@@ -323,21 +343,36 @@ def _redact(raw: Transcript, language: str) -> tuple[Transcript, RedactionReport
 
 
 def _speaker_stats(transcript: Transcript, language: str) -> tuple[SpeakerStats, ...]:
-    stats = []
-    for speaker in transcript.speakers():
-        own = [s for s in transcript.segments if s.speaker == speaker]
-        timed = all(s.start_seconds is not None and s.end_seconds is not None for s in own)
-        talk_time = (
-            round(sum(s.end_seconds - s.start_seconds for s in own), 3)  # type: ignore[operator]
-            if timed
-            else None
+    """Per-speaker counts in one pass over the segments.
+
+    Words exclude redaction placeholders. Talk time is the length of the union
+    of the speaker's timed segments, so overlapping cues are not counted twice;
+    it is None unless every one of the speaker's segments is timed.
+    """
+    grouped: dict[str, list[Segment]] = {}
+    for segment in transcript.segments:
+        if segment.speaker:
+            grouped.setdefault(segment.speaker, []).append(segment)
+    return tuple(
+        SpeakerStats(
+            speaker=speaker,
+            segment_count=len(own),
+            word_count=sum(count_words(strip_placeholders(s.text), language) for s in own),
+            talk_time_seconds=_talk_time(own),
         )
-        stats.append(
-            SpeakerStats(
-                speaker=speaker,
-                segment_count=len(own),
-                word_count=sum(count_words(s.text, language) for s in own),
-                talk_time_seconds=talk_time,
-            )
-        )
-    return tuple(stats)
+        for speaker, own in grouped.items()
+    )
+
+
+def _talk_time(segments: list[Segment]) -> float | None:
+    intervals = []
+    for segment in segments:
+        if segment.start_seconds is None or segment.end_seconds is None:
+            return None
+        intervals.append((segment.start_seconds, segment.end_seconds))
+    total, covered_until = 0.0, float("-inf")
+    for start, end in sorted(intervals):
+        if end > covered_until:
+            total += end - max(start, covered_until)
+            covered_until = end
+    return round(total, 3)

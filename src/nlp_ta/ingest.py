@@ -18,6 +18,7 @@ import io
 import json
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import PureWindowsPath
@@ -101,7 +102,7 @@ def parse_text(
     transcript = Transcript(
         source_name=_file_name(source_name), source_format=source_format, segments=segments
     )
-    return transcript, collector.warnings
+    return transcript, collector.finish()
 
 
 @dataclass
@@ -112,10 +113,16 @@ class _Draft:
     end: float | None = None
 
 
+# Warnings of one kind kept per file. A file with thousands of bad rows gets
+# the first few and one summary, so warnings cannot grow without bound.
+_MAX_WARNINGS_PER_CODE = 20
+
+
 class _Collector:
     def __init__(self) -> None:
         self.drafts: list[_Draft] = []
         self.warnings: list[AnalysisWarning] = []
+        self._seen: Counter[str] = Counter()
 
     def add(self, draft: _Draft) -> None:
         draft.text = normalise(draft.text, "und")
@@ -130,7 +137,23 @@ class _Collector:
         self.drafts.append(draft)
 
     def warn(self, code: str, message: str) -> None:
-        self.warnings.append(AnalysisWarning(code=code, stage=Stage.INGEST, message=message))
+        self._seen[code] += 1
+        if self._seen[code] <= _MAX_WARNINGS_PER_CODE:
+            self.warnings.append(AnalysisWarning(code=code, stage=Stage.INGEST, message=message))
+
+    def finish(self) -> list[AnalysisWarning]:
+        """The kept warnings, plus one summary per kind that hit the cap."""
+        for code, seen in self._seen.items():
+            omitted = seen - _MAX_WARNINGS_PER_CODE
+            if omitted > 0:
+                self.warnings.append(
+                    AnalysisWarning(
+                        code="warnings_truncated",
+                        stage=Stage.INGEST,
+                        message=f"{omitted} more {code} warnings were omitted.",
+                    )
+                )
+        return self.warnings
 
 
 def _file_name(source_name: str) -> str:
@@ -277,8 +300,11 @@ def _parse_txt(content: str, out: _Collector) -> None:
             continue
         start = None
         if stamped := _TXT_TIMESTAMP.match(line):
-            start = _clock_seconds(stamped.group("time"))
-            line = stamped.group("rest")
+            try:
+                start = _clock_seconds(stamped.group("time"))
+                line = stamped.group("rest")
+            except ValueError:
+                start = None  # not a valid time: keep the line as written
         labelled = _split_label(line)
         if labelled or start is not None or current is None:
             if current is not None:
@@ -314,7 +340,11 @@ def _parse_subtitles(content: str, out: _Collector) -> None:
         if not timing:
             out.warn("cue_skipped", f"Cue {number} has an unreadable timing line and was skipped.")
             continue
-        start, end = _cue_seconds(timing, "a"), _cue_seconds(timing, "b")
+        try:
+            start, end = _cue_seconds(timing, "a"), _cue_seconds(timing, "b")
+        except ValueError:
+            out.warn("cue_skipped", f"Cue {number} has a time out of range and was skipped.")
+            continue
         if end < start:
             out.warn(
                 "invalid_time", f"Cue {number} ends before it starts; its end time was dropped."
@@ -330,21 +360,23 @@ def _parse_subtitles(content: str, out: _Collector) -> None:
 
 
 def _cue_seconds(match: re.Match[str], side: str) -> float:
+    """Seconds from a cue time; minutes and seconds must be below 60."""
     hours = int(match.group(f"{side}h") or 0)
+    minutes, seconds = int(match.group(f"{side}m")), int(match.group(f"{side}s"))
+    if minutes >= 60 or seconds >= 60:
+        raise ValueError("minute or second out of range")
     fraction = match.group(f"{side}f").ljust(3, "0")
-    return (
-        hours * 3600
-        + int(match.group(f"{side}m")) * 60
-        + int(match.group(f"{side}s"))
-        + int(fraction) / 1000
-    )
+    return hours * 3600 + minutes * 60 + seconds + int(fraction) / 1000
 
 
 def _clock_seconds(value: str) -> float:
-    parts = value.replace(",", ".").split(":")
+    """Seconds from [h:]m:s[.f]; every part after the first must be below 60."""
+    parts = [float(part) for part in value.replace(",", ".").split(":")]
+    if any(not 0 <= part < 60 for part in parts[1:]):
+        raise ValueError("minute or second out of range")
     seconds = 0.0
     for part in parts:
-        seconds = seconds * 60 + float(part)
+        seconds = seconds * 60 + part
     return seconds
 
 
