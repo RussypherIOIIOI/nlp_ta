@@ -1,0 +1,68 @@
+# Agent manifest. Read by nlp_ta.config at startup (Build phase) and intended
+# as the discovery record for jarvis-runtime. tests/schema/test_manifest.py
+# checks it against the package.
+name: nlp_ta
+version: 0.1.0
+description: >-
+  Multilingual transcript analyst. Ingests text transcripts and audio,
+  identifies the language, redacts personal data, and returns sentiment,
+  entities, keyphrases, topics, summaries and speaker statistics as one typed
+  result.
+# Owner's decision: a slot inside agents_of_jarvis, laid out like the
+# research_assistant slot. This repository is the workbench until the agent
+# meets its Definition of Done, then it moves into the slot.
+placement:
+  repository: RussypherIOIIOI/agents_of_jarvis
+  path: nlp_ta
+  ci_workflow: .github/workflows/nlp-ta.yml
+  compose_service: nlp_ta
+  decided: 2026-11-29
+system_prompt: system_prompt.md
+result_schema: schema/analysis_result.schema.json
+python: ">=3.12,<3.16"
+# 8000 is insight-agent and 8001 research_assistant. 8002 was free on the
+# owner's machine on 2026-11-29 and is outside the Windows dynamic port range
+# (49152 to 65535). Bind to localhost unless deliberately exposed.
+host: 127.0.0.1
+port: 8002
+invoke:
+  method: POST
+  path: /invoke
+  request:
+    transcript: file upload or text
+    source_format: optional; detected from the file name when omitted
+    language: optional BCP 47 tag; detected when omitted
+    summary_sentences: optional integer from 1 to 10; default 3
+    # A retry with the same key within 24 hours returns the first request's
+    # result, or waits for it if still running, instead of analysing again.
+    # This matters most when billable LLM stages are enabled.
+    idempotency_key: optional string of 1 to 128 characters
+  response: AnalysisResult
+health:
+  method: GET
+  path: /health
+model:
+  # The offline stub is deterministic and needs no downloads or keys. It is
+  # the default in tests and CI.
+  default_provider: offline-stub
+  # Every default provider installs on Python 3.12 to 3.15 on Linux and
+  # Windows; see docs/decisions/0001-python-3-15-stack.md.
+  local_providers: [whisper-transformers, silero-vad, speechbrain-ecapa, glotlid, py3langid, wtpsplit-sat, pii-recognizers, gliner, multilingual-e5, keybert]
+  # Hosted and local LLMs are opt-in and receive redacted text only.
+  llm_providers: [anthropic, ollama]
+  llm_enabled_by_default: false
+  llm_input: redacted_text_only
+# Must match nlp_ta.stages.Stage, in the same order.
+stages: [ingest, transcribe, diarize, language_id, segment, redact, sentiment, entities, keyphrases, topics, summary, domain, report]
+languages:
+  policy: tiers
+  tier_1_targets: [en, es, fr, de, pt, it, ja, zh, ru, ar, hi]
+guardrails:
+  runtime_network: none, except opt-in LLM providers
+  model_downloads: only through `nlp-ta models fetch`, pinned by revision hash
+  pii: redacted for every language tier, before logging, LLM calls, results and export
+  logs: structured JSON with trace IDs; no transcript text
+limits:
+  max_text_file_mb: 100
+  max_audio_minutes: 180
+  max_segments: 50000

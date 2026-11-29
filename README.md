@@ -1,165 +1,126 @@
-nlp_ta_v2.3
-NLP-powered transcript analysis tool for telecom professionals, built with PySide6 (Qt for Python) featuring a Matrix-themed GUI
+# nlp_ta
 
-NLP-TA (Natural Language Processing-Transcript Analyzing)
-A comprehensive NLP-powered transcript analysis tool for telecom professionals, built with PySide6 (Qt for Python) featuring a Matrix-themed GUI.
+Multilingual analysis of text and voice transcripts. nlp_ta takes a call,
+meeting or interview transcript, or the audio itself, identifies the
+language, redacts personal data, and returns sentiment, entities,
+keyphrases, topics, a summary and speaker statistics as one typed result.
 
-Python PySide6 NLP License
+## Status
 
-Overview
-NLP-TA (Natural Language Processing-Transcript Analyzing) is a single-file Python desktop application designed for analyzing text transcripts with a focus on telecommunications-specific insights. It combines robust NLP backend processing with a professional, Matrix-themed graphical user interface to transform unstructured conversational data into actionable intelligence.
+This branch is the rebuild of the original desktop application, which now
+lives in [`legacy/`](legacy/) until the rebuild matches it on English. The
+rebuild follows the JARVIS Agent Foundry lifecycle:
 
-The application supports multiple transcript formats (.txt, .vtt, .srt, .csv) and provides comprehensive analysis including sentiment analysis, keyword extraction, named entity recognition, speaker diarization, text summarization, topic modeling, and telecom-specific keyword detection — all visualized through interactive charts and word clouds.
+| Phase | State |
+| --- | --- |
+| 0. Make main safe | Done in pull request #1 |
+| 1. Define | This branch: result schema, language policy, manifest, success criteria, regression cases |
+| 2. Build: text core | Next |
+| 3. Build: voice | Planned |
+| 4. Tune, 5. Evaluate, 6. Deploy, 7. Monitor and place | Planned |
 
-Features
-Frontend (PySide6 GUI)
-Matrix-themed Interface: Retro black and green color scheme inspired by The Matrix
-Multi-tab Analysis Dashboard: Overview, Sentiment, Keywords, Entities, Speakers, Summary, Topics, Telecom, Visualizations
-Transcript Editor: Full-featured text editor with undo/redo, search, zoom, and syntax awareness
-Segment Viewer: Table view of parsed transcript segments with speaker and timestamp columns
-Interactive Visualizations: Embedded matplotlib charts with Matrix-styled rendering
-File Operations: Open, Save, Save As, Print, Export (JSON/CSV/Text)
-Keyboard Shortcuts: Full set of professional shortcuts (Ctrl+O, Ctrl+S, Ctrl+R, etc.)
-Backend (NLP Analysis Engine)
-Transcript Ingestion: Reads .txt, .vtt (WebVTT), .srt (SubRip), and .csv files with automatic encoding detection
-Text Preprocessing: Timestamp removal, speaker ID cleaning, filler word removal, normalization, tokenization
-Sentiment Analysis: Dual-engine analysis using VADER (NLTK) and TextBlob with per-sentence breakdown
-Keyword Extraction: Word frequency, TF-IDF scoring, bigrams, trigrams, and vocabulary richness metrics
-Named Entity Recognition (NER): spaCy-powered extraction of persons, organizations, locations, and more
-Speaker Diarization: Identifies speakers, calculates talk share, word counts, and per-speaker sentiment
-Text Summarization: LSA and LexRank algorithms via sumy with configurable sentence count
-Topic Modeling: Latent Dirichlet Allocation (LDA) via scikit-learn with adjustable topic count
-Telecom Analysis: Domain-specific keyword detection across 5 categories (Network, Service, Customer, Technical, Compliance)
-Word Cloud Generation: Matrix-styled word clouds with green color palette
-Sentiment Trend Visualization: Scatter plots with moving average overlay
-Security
-No runtime software installs: the spaCy model is pinned by version and sha256 in requirements.txt and installed with the other dependencies, never downloaded by the application
-NLTK data is downloaded by setup.sh or the command below; if it is missing when the application runs, NLTK fetches the stopwords and punkt_tab packages on first use, with TLS verification on
-TLS certificate verification is never disabled
-File extension and size checks (100MB max) before a file is read
-Encoding detection with chardet
-Null byte removal from input text
-Quick Start
-Prerequisites
-Python 3.12 to 3.15 (clean installs tested on 3.12.3, 3.13.18 and 3.15.2). On 3.15, wordcloud has no prebuilt wheel yet, so pip compiles it and a C compiler is needed (on Windows, the Microsoft C++ Build Tools)
-pip (Python package manager)
-Installation
-Clone or download the project:
+Nothing analyses a transcript yet. What exists is the contract the Build
+phase implements against.
 
-cd nlp-ta
-Create a virtual environment (recommended):
+## What the Define phase fixes in place
 
-python -m venv .venv
-source .venv/bin/activate  # Linux/macOS
-# .venv\Scripts\activate   # Windows
-Install dependencies (this also installs the spaCy model en_core_web_sm, pinned by checksum):
+- **The result.** `src/nlp_ta/schema.py` defines `AnalysisResult`, the one
+  typed object every interface returns. Its JSON Schema is committed in
+  [`schema/analysis_result.schema.json`](schema/analysis_result.schema.json),
+  and a test fails if the two drift apart. A stage that did not run for a
+  language is empty with a warning, never a made-up neutral score.
+- **Languages.** No open models cover every language, so the pipeline
+  commits to tiers (`src/nlp_ta/languages.py`). Tier 1 targets English,
+  Spanish, French, German, Portuguese, Italian, Japanese, Chinese, Russian,
+  Arabic and Hindi; each keeps its place only if it passes the evaluation
+  thresholds, and they are validated in the order set in `VALIDATION_ORDER`,
+  English first. Other languages get the stages their providers support.
+- **The manifest.** [`agent.yaml`](agent.yaml) is the agent's discovery
+  record for jarvis-runtime. [`system_prompt.md`](system_prompt.md) is used
+  only by the opt-in LLM stages, which receive redacted text.
+- **Python 3.12 to 3.15.** Every default component installs on all four, on
+  Linux and Windows, and CI requires all four. Five planned components did
+  not, and were replaced; [decision 0001](docs/decisions/0001-python-3-15-stack.md)
+  records why and what changed.
+- **Service address.** The API listens on `127.0.0.1:8002` by default: 8000
+  and 8001 belong to insight-agent and research_assistant.
+- **Stage status and redaction.** Every result records a status for each
+  pipeline stage (`src/nlp_ta/stages.py`), and a skipped or failed stage
+  needs a warning, so a stage that found nothing is distinguishable from one
+  that never ran. Redaction runs for every language tier, and a result
+  without it is rejected.
+- **Success criteria.** [`evals/criteria.yaml`](evals/criteria.yaml) lists
+  what each later phase must pass. The six model-quality thresholds were
+  confirmed on 2026-11-29 and a test pins them; the diarization threshold is
+  still proposed.
+- **Regression cases.** Every defect reproduced in the review is a case in
+  `tests/regression/`. The legacy tests prove each defect exists in the old
+  code; the rebuild tests are strict expected failures that Build must turn
+  green.
 
-pip install -r requirements.txt
-Download NLTK data:
+## Development
 
-python -c "import nltk; nltk.download('punkt'); nltk.download('punkt_tab'); nltk.download('stopwords'); nltk.download('averaged_perceptron_tagger'); nltk.download('averaged_perceptron_tagger_eng'); nltk.download('vader_lexicon'); nltk.download('wordnet'); nltk.download('omw-1.4')"
-Run the application:
+Requires Python 3.12 to 3.15 and [uv](https://docs.astral.sh/uv/).
 
-python telecom_transcript_analyzer.py
-Or use the automated setup script:
+```
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+```
 
-chmod +x setup.sh
-./setup.sh
-Run the tests:
+The legacy regression tests need the legacy application's dependencies and
+NLTK data, so they are excluded by default:
 
-pip install -r requirements-dev.txt
-python -m pytest -q tests
-Usage Guide
-Loading a Transcript
-Click "Load Transcript" in the header bar or use Ctrl+O
-Select a supported file (.txt, .vtt, .srt, .csv)
-The transcript appears in the left panel with raw text and parsed segments
-Running Analysis
-Click "Analyze" or press Ctrl+R
-Watch the progress bar as the NLP engine processes the transcript
-Results populate across all analysis tabs automatically
-Analysis Tabs
-Tab	Description
-Overview	Dashboard with key metrics, sentiment summary, and quick stats
-Sentiment	VADER/TextBlob scores, sentiment distribution chart, per-sentence trend
-Keywords	Word frequency, TF-IDF, bigrams, trigrams, and word cloud
-Entities	Named entities (people, orgs, locations) with type breakdown chart
-Speakers	Speaker diarization with talk share pie chart and sentiment comparison
-Summary	LSA and LexRank extractive summaries with adjustable length
-Topics	LDA topic modeling with configurable topic count
-Telecom	Telecom-specific keyword analysis across 5 industry categories
-Visualizations	Additional keyword frequency bar chart
-Exporting Results
-JSON: Full structured analysis data
-CSV: Tabular format for spreadsheet analysis
-Text Report: Human-readable formatted report
-Print: Print preview with full transcript and analysis
-Editing & Search
-Edit transcript text directly in the Raw Transcript tab
-Use Ctrl+F or the search bar to find text
-Ctrl+Z/Y for undo/redo
-Ctrl++/-/0 for zoom in/out/reset
-Supported File Formats
-Format	Extension	Description
-Plain Text	.txt	Speaker labels detected via Speaker: text pattern
-WebVTT	.vtt	Web Video Text Tracks with timestamps
-SubRip	.srt	SubRip subtitle format with timestamps
-CSV	.csv	Comma-separated with auto-detected columns (speaker, text, timestamp)
-Project Structure
-nlp-ta/
-├── telecom_transcript_analyzer.py   # Main application (single file)
-├── requirements.txt                 # Python dependencies, including the pinned spaCy model
-├── requirements-dev.txt             # Test dependencies
-├── setup.sh                         # Automated setup script
-├── tests/
-│   └── test_safety.py               # Checks that no runtime install or TLS bypass exists
-└── README.md                        # This file
-Telecom Keyword Categories
-The analyzer detects keywords across five telecom-specific categories:
+```
+python -m venv .venv-legacy && . .venv-legacy/bin/activate
+pip install -r legacy/requirements-dev.txt pydantic pyyaml pytest-socket
+python -m pytest -m legacy tests/regression/test_legacy_defects.py
+```
 
-Network: bandwidth, latency, throughput, 5G, LTE, WiFi, router, firewall, VPN, DNS, etc.
-Service: plan, subscription, billing, upgrade, cancellation, roaming, data cap, etc.
-Customer: complaint, resolution, escalation, ticket, satisfaction, FCR, hold time, etc.
-Technical: troubleshoot, firmware, configuration, provisioning, signal, coverage, antenna, etc.
-Compliance: regulation, FCC, GDPR, privacy, encryption, SLA, KPI, audit, etc.
-Keyboard Shortcuts
-Shortcut	Action
-Ctrl+O	Open transcript file
-Ctrl+S	Save transcript
-Ctrl+Shift+S	Save As
-Ctrl+R	Run full analysis
-Ctrl+P	Print
-Ctrl+F	Find in transcript
-Ctrl+Z	Undo
-Ctrl+Y	Redo
-Ctrl++	Zoom in
-Ctrl+-	Zoom out
-Ctrl+0	Reset zoom
-Ctrl+Q	Exit
-Dependencies
-Library	Purpose
-PySide6	Qt GUI framework (LGPL license)
-spaCy + en_core_web_sm	Named Entity Recognition, tokenization
-NLTK	Sentiment analysis (VADER), stopwords, tokenization
-TextBlob	Sentiment polarity and subjectivity
-scikit-learn	Topic modeling (LDA), TF-IDF vectorization
-numpy	Numeric arrays for scoring and charts
-pandas	Data handling and CSV export
-matplotlib	Chart and visualization rendering
-wordcloud	Word cloud generation
-sumy	Text summarization (LSA, LexRank)
-chardet	Automatic file encoding detection
-Packaging as Executable
-To create a standalone executable:
+After changing a model in `schema.py`, regenerate the committed schema:
 
-pip install pyinstaller
-pyinstaller --onefile --windowed --name "NLP-TA" telecom_transcript_analyzer.py
-The executable will be in the dist/ directory.
+```
+uv run python -m nlp_ta.schema --write schema/analysis_result.schema.json
+```
 
-This build is not tested. PyInstaller does not bundle the spaCy model by default, so the executable may fall back to the regex entity recognizer. The desktop window is being retired in the rebuild, which ships as a Docker image instead.
+## Layout
 
-Author
-Russ
+```
+src/nlp_ta/        package: schema.py (result contract), languages.py (tier policy)
+schema/            committed JSON Schema of AnalysisResult
+tests/schema/      contract tests for the schema, language policy, manifest and criteria
+tests/regression/  one case per defect found in the review
+evals/             success criteria; the evaluation runner arrives in Phase 5
+docs/decisions/    architecture decisions, with evidence
+agent.yaml         agent manifest
+system_prompt.md   prompt for the opt-in LLM stages
+legacy/            the original desktop application
+```
 
-License
-MIT License — See LICENSE file for details.
+## Placement
+
+Decided by the owner on 2026-11-29: a slot inside
+[agents_of_jarvis](https://github.com/RussypherIOIIOI/agents_of_jarvis) at
+`agents_of_jarvis/nlp_ta`, laid out like the `research_assistant` slot. That
+means a top-level `nlp_ta/` folder, a CI workflow at
+`.github/workflows/nlp-ta.yml` scoped to `nlp_ta/**`, and an `nlp_ta`
+service in the monorepo `docker-compose.yml` on port 8002. jarvis-runtime
+discovers it through `agent.yaml`.
+
+This repository stays the workbench until the agent meets its Definition of
+Done; it then moves into the slot, with its history, in the Monitor and
+place phase. Two slot conventions need a deliberate exception then:
+`research_assistant` builds on a `python:3.11-slim` image and CI runs 3.12
+only, while nlp_ta requires Python 3.12 or later and is tested on 3.12 to
+3.15. And because transcripts carry personal data, the compose entry will
+publish the port on `127.0.0.1:8002` rather than all host interfaces.
+
+## Build Log
+
+| Date | Who | What |
+| --- | --- | --- |
+| 2026-11-05 | Claude | Review of `main` at 06591b2 (runtime, security, application layer, stack research) and the overhaul plan |
+| 2026-11-28 | Claude | Phase 0: removed the runtime install and TLS bypass (pull request #1, merged by the owner) |
+| 2026-11-28 | Claude | Define: legacy move, result schema, language tiers, manifest, criteria, regression cases |
+| 2026-11-29 | Owner, Claude | Owner confirmed thresholds, tier 1 languages, Python 3.15 support and port 8002; Claude replaced five components that lack 3.15 support (decision 0001) |
+| 2026-11-29 | Owner, Claude | Owner set the diarization threshold to 11.2% strict on VoxConverse v0.3 and chose a slot in agents_of_jarvis; Claude tested pyannote on Python 3.15 (it does not run) and reopened the diarization provider in decision 0001 |

@@ -1,0 +1,69 @@
+[project]
+name = "nlp-ta"
+version = "0.1.0"
+description = "Multilingual analysis of text and voice transcripts: language ID, PII redaction, sentiment, entities, keyphrases, topics and summaries behind one typed pipeline."
+readme = "README.md"
+# 3.12 is the floor: current numpy, lingua and PyAV no longer install on 3.11.
+# 3.15 is the newest version the project supports.
+requires-python = ">=3.12,<3.16"
+license = { text = "MIT" }
+authors = [{ name = "RussypherIOIIOI" }]
+keywords = ["nlp", "transcripts", "multilingual", "speech-to-text", "sentiment", "pii"]
+classifiers = [
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+
+# Define phase: only the result schema is implemented. Model and service
+# dependencies arrive as optional extras in Build, so the core installs and
+# tests with no model downloads.
+dependencies = [
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pytest-socket>=0.7",
+    "ruff>=0.15",
+]
+
+[project.urls]
+Repository = "https://github.com/RussypherIOIIOI/nlp_ta"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["nlp_ta*"]
+
+[tool.setuptools.package-data]
+nlp_ta = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# The legacy application is kept as is until the rebuild reaches parity.
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+# legacy/tests guards the legacy app against runtime installs and TLS
+# weakening; its behavioural tests skip when the legacy dependencies are absent.
+testpaths = ["tests", "legacy/tests"]
+# --disable-socket: no test may reach the network (criterion offline-suite).
+addopts = "-q -m 'not legacy and not integration' --disable-socket --allow-unix-socket"
+xfail_strict = true
+markers = [
+    "legacy: runs against legacy/telecom_transcript_analyzer.py; needs legacy/requirements.txt installed and NLTK data",
+    "integration: needs real models; enabled in the Build and Evaluate phases",
+]

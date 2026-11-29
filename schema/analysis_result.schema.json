@@ -1,0 +1,720 @@
+{
+  "$defs": {
+    "AnalysisWarning": {
+      "additionalProperties": false,
+      "description": "A condition the caller must see, such as truncated input or a skipped stage.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        }
+      },
+      "required": [
+        "code",
+        "stage",
+        "message"
+      ],
+      "title": "AnalysisWarning",
+      "type": "object"
+    },
+    "DomainMention": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "title": "Category",
+          "type": "string"
+        },
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "term": {
+          "title": "Term",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term",
+        "category",
+        "count"
+      ],
+      "title": "DomainMention",
+      "type": "object"
+    },
+    "Entity": {
+      "additionalProperties": false,
+      "description": "A named entity span.\n\nOffsets count Unicode code points (Python string indices), and end_char is\nexclusive. With a segment_index they index that segment's text; without\none they index Transcript.full_text(). The result checks that the span\nholds exactly `text`.",
+      "properties": {
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confidence"
+        },
+        "end_char": {
+          "minimum": 0,
+          "title": "End Char",
+          "type": "integer"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "segment_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Segment Index"
+        },
+        "start_char": {
+          "minimum": 0,
+          "title": "Start Char",
+          "type": "integer"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "label",
+        "start_char",
+        "end_char"
+      ],
+      "title": "Entity",
+      "type": "object"
+    },
+    "Keyphrase": {
+      "additionalProperties": false,
+      "properties": {
+        "score": {
+          "minimum": 0,
+          "title": "Score",
+          "type": "number"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "score"
+      ],
+      "title": "Keyphrase",
+      "type": "object"
+    },
+    "LanguageDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "detector": {
+          "title": "Detector",
+          "type": "string"
+        },
+        "language": {
+          "title": "Language",
+          "type": "string"
+        },
+        "tier": {
+          "$ref": "#/$defs/LanguageTier"
+        }
+      },
+      "required": [
+        "language",
+        "confidence",
+        "tier",
+        "detector"
+      ],
+      "title": "LanguageDetection",
+      "type": "object"
+    },
+    "LanguageTier": {
+      "description": "How much of the pipeline is validated for a language.",
+      "enum": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "title": "LanguageTier",
+      "type": "integer"
+    },
+    "RedactionReport": {
+      "additionalProperties": false,
+      "description": "What was masked, by type. Never holds the original text.",
+      "properties": {
+        "applied": {
+          "title": "Applied",
+          "type": "boolean"
+        },
+        "counts": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Counts",
+          "type": "object"
+        }
+      },
+      "required": [
+        "applied"
+      ],
+      "title": "RedactionReport",
+      "type": "object"
+    },
+    "Segment": {
+      "additionalProperties": false,
+      "properties": {
+        "end_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Seconds"
+        },
+        "index": {
+          "minimum": 0,
+          "title": "Index",
+          "type": "integer"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker"
+        },
+        "start_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Seconds"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "text"
+      ],
+      "title": "Segment",
+      "type": "object"
+    },
+    "SegmentSentiment": {
+      "additionalProperties": false,
+      "properties": {
+        "segment_index": {
+          "minimum": 0,
+          "title": "Segment Index",
+          "type": "integer"
+        },
+        "sentiment": {
+          "$ref": "#/$defs/SentimentScore"
+        }
+      },
+      "required": [
+        "segment_index",
+        "sentiment"
+      ],
+      "title": "SegmentSentiment",
+      "type": "object"
+    },
+    "SentimentLabel": {
+      "enum": [
+        "negative",
+        "neutral",
+        "positive"
+      ],
+      "title": "SentimentLabel",
+      "type": "string"
+    },
+    "SentimentResult": {
+      "additionalProperties": false,
+      "properties": {
+        "by_segment": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SegmentSentiment"
+          },
+          "title": "By Segment",
+          "type": "array"
+        },
+        "by_speaker": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SentimentScore"
+          },
+          "title": "By Speaker",
+          "type": "object"
+        },
+        "evidence_segments": {
+          "default": [],
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Evidence Segments",
+          "type": "array"
+        },
+        "overall": {
+          "$ref": "#/$defs/SentimentScore"
+        }
+      },
+      "required": [
+        "overall"
+      ],
+      "title": "SentimentResult",
+      "type": "object"
+    },
+    "SentimentScore": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "label": {
+          "$ref": "#/$defs/SentimentLabel"
+        },
+        "polarity": {
+          "maximum": 1.0,
+          "minimum": -1.0,
+          "title": "Polarity",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "polarity",
+        "confidence"
+      ],
+      "title": "SentimentScore",
+      "type": "object"
+    },
+    "SourceFormat": {
+      "enum": [
+        "txt",
+        "vtt",
+        "srt",
+        "csv",
+        "json",
+        "audio"
+      ],
+      "title": "SourceFormat",
+      "type": "string"
+    },
+    "SpeakerStats": {
+      "additionalProperties": false,
+      "properties": {
+        "segment_count": {
+          "minimum": 0,
+          "title": "Segment Count",
+          "type": "integer"
+        },
+        "speaker": {
+          "title": "Speaker",
+          "type": "string"
+        },
+        "talk_time_seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Talk Time Seconds"
+        },
+        "word_count": {
+          "minimum": 0,
+          "title": "Word Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "speaker",
+        "segment_count",
+        "word_count"
+      ],
+      "title": "SpeakerStats",
+      "type": "object"
+    },
+    "Stage": {
+      "enum": [
+        "ingest",
+        "transcribe",
+        "diarize",
+        "language_id",
+        "segment",
+        "redact",
+        "sentiment",
+        "entities",
+        "keyphrases",
+        "topics",
+        "summary",
+        "domain",
+        "report"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "StageProvenance": {
+      "additionalProperties": false,
+      "description": "Which provider and model produced a stage's output, and how long it took.",
+      "properties": {
+        "duration_ms": {
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "number"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "model_revision": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Revision"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/Stage"
+        }
+      },
+      "required": [
+        "stage",
+        "provider",
+        "duration_ms"
+      ],
+      "title": "StageProvenance",
+      "type": "object"
+    },
+    "StageStatus": {
+      "enum": [
+        "completed",
+        "skipped",
+        "failed",
+        "not_applicable"
+      ],
+      "title": "StageStatus",
+      "type": "string"
+    },
+    "Summary": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "sentences": {
+          "items": {
+            "$ref": "#/$defs/SummarySentence"
+          },
+          "title": "Sentences",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sentences",
+        "method"
+      ],
+      "title": "Summary",
+      "type": "object"
+    },
+    "SummarySentence": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_segments": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Evidence Segments",
+          "type": "array"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "evidence_segments"
+      ],
+      "title": "SummarySentence",
+      "type": "object"
+    },
+    "Topic": {
+      "additionalProperties": false,
+      "properties": {
+        "terms": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Terms",
+          "type": "array"
+        },
+        "topic_id": {
+          "minimum": 0,
+          "title": "Topic Id",
+          "type": "integer"
+        },
+        "weight": {
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "topic_id",
+        "terms",
+        "weight"
+      ],
+      "title": "Topic",
+      "type": "object"
+    },
+    "Transcript": {
+      "additionalProperties": false,
+      "properties": {
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/Segment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "source_format": {
+          "$ref": "#/$defs/SourceFormat"
+        },
+        "source_name": {
+          "minLength": 1,
+          "pattern": "^[^/\\\\]+$",
+          "title": "Source Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_name",
+        "source_format",
+        "segments"
+      ],
+      "title": "Transcript",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "domain_mentions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DomainMention"
+      },
+      "title": "Domain Mentions",
+      "type": "array"
+    },
+    "entities": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Entity"
+      },
+      "title": "Entities",
+      "type": "array"
+    },
+    "keyphrases": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Keyphrase"
+      },
+      "title": "Keyphrases",
+      "type": "array"
+    },
+    "language": {
+      "$ref": "#/$defs/LanguageDetection"
+    },
+    "provenance": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/StageProvenance"
+      },
+      "title": "Provenance",
+      "type": "array"
+    },
+    "redaction": {
+      "$ref": "#/$defs/RedactionReport"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "sentiment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SentimentResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "speakers": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SpeakerStats"
+      },
+      "title": "Speakers",
+      "type": "array"
+    },
+    "stage_status": {
+      "additionalProperties": {
+        "$ref": "#/$defs/StageStatus"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Stage"
+      },
+      "title": "Stage Status",
+      "type": "object"
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Summary"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "topics": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Topic"
+      },
+      "title": "Topics",
+      "type": "array"
+    },
+    "trace_id": {
+      "maxLength": 64,
+      "minLength": 8,
+      "title": "Trace Id",
+      "type": "string"
+    },
+    "transcript": {
+      "$ref": "#/$defs/Transcript"
+    },
+    "warnings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AnalysisWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "trace_id",
+    "created_at",
+    "transcript",
+    "language",
+    "redaction",
+    "stage_status"
+  ],
+  "title": "AnalysisResult",
+  "type": "object"
+}

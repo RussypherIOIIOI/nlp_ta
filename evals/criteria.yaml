@@ -1,0 +1,130 @@
+# Success criteria for nlp_ta, written in the Define phase.
+#
+# Each criterion names the phase whose exit gate checks it and the command
+# that verifies it. Model-quality thresholds carry either `confirmed: <date>`
+# (the owner signed them off) or `proposed: true` (awaiting sign-off). No
+# threshold may be lowered to make a run pass; tests/schema/test_manifest.py
+# pins the confirmed values.
+#
+# Datasets: FLORES+ devtest (language ID, segmentation), FLEURS (speech),
+# WikiANN (entities), VoxConverse v0.3 (diarization), a hand-labelled
+# call-centre set (sentiment, PII). Licences are checked before any dataset is committed.
+
+criteria:
+  - id: offline-suite
+    phase: build
+    description: The full test suite passes with networking disabled and no model downloads. pytest-socket blocks network sockets and the test configuration sets the Hugging Face hubs offline, so a test that reaches the network fails.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q
+
+  - id: regression-cases
+    phase: build
+    description: Every defect reproduced in the review is fixed. --runxfail turns any remaining expected failure into a failure, and the marker filter includes the integration cases.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q tests/regression -m 'not legacy' --runxfail
+
+  - id: schema-conformance
+    phase: build
+    description: Every result the pipeline returns validates against schema/analysis_result.schema.json.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q tests/schema
+
+  - id: python-support
+    phase: build
+    description: Every default dependency installs from wheels or pure-Python sources, with no compiler, on Python 3.12, 3.13, 3.14 and 3.15 on Linux and Windows.
+    metric: pass
+    threshold: all
+    verify: uv run python -m evals.check_python_support
+
+  - id: determinism
+    phase: build
+    description: The same input with the same providers gives the same result, apart from trace_id and created_at.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q tests -k determinism
+
+  - id: pii-formatted-recall
+    phase: build
+    description: Redaction finds every formatted identifier in the synthetic PII set (email, phone number, payment card passing Luhn, IBAN).
+    metric: recall
+    threshold: 1.0
+    verify: uv run pytest -q tests -k redaction
+
+  - id: no-pii-in-logs
+    phase: build
+    description: Captured logs from a full run on the synthetic PII set contain none of its personal data strings.
+    metric: pass
+    threshold: all
+    verify: uv run pytest -q tests -k logs
+
+  - id: language-id-accuracy
+    phase: evaluate
+    description: Language ID accuracy per tier 1 language on FLORES+ devtest sentences.
+    metric: accuracy
+    threshold: 0.95
+    confirmed: 2026-11-29
+    verify: uv run python -m evals.run --criterion language-id-accuracy
+
+  - id: segmentation-f1
+    phase: evaluate
+    description: Sentence boundary F1 per tier 1 language on FLORES+ paragraphs joined without newlines.
+    metric: f1
+    threshold: 0.90
+    confirmed: 2026-11-29
+    verify: uv run python -m evals.run --criterion segmentation-f1
+
+  - id: sentiment-macro-f1
+    phase: evaluate
+    description: Sentiment macro F1 per tier 1 language on the call-centre set.
+    metric: macro_f1
+    threshold: 0.65
+    confirmed: 2026-11-29
+    verify: uv run python -m evals.run --criterion sentiment-macro-f1
+
+  - id: entity-f1
+    phase: evaluate
+    description: Entity F1 for person, organisation and location per tier 1 language on the WikiANN test split (unimelb-nlp/wikiann, pinned by dataset revision when first downloaded), which covers all eleven tier 1 languages.
+    metric: f1
+    threshold: 0.60
+    confirmed: 2026-11-29
+    verify: uv run python -m evals.run --criterion entity-f1
+
+  - id: asr-error-rate
+    phase: evaluate
+    description: Word error rate per tier 1 language on FLEURS test clips; character error rate for ja and zh.
+    metric: error_rate
+    threshold: 0.20
+    lower_is_better: true
+    confirmed: 2026-11-29
+    verify: uv run python -m evals.run --criterion asr-error-rate
+
+  - id: summary-judge
+    phase: evaluate
+    description: LLM-as-judge rubric score for summaries (faithfulness, coverage, no invented facts) on the call-centre set.
+    metric: rubric_mean
+    threshold: 4.0
+    scale: 1-5
+    confirmed: 2026-11-29
+    verify: uv run python -m evals.run --criterion summary-judge
+
+  - id: diarization-error-rate
+    phase: evaluate
+    description: Diarization error rate on the VoxConverse v0.3 test set with fully automatic processing, no forgiveness collar, and overlapping speech scored rather than skipped (pyannote.metrics DiarizationErrorRate with collar=0.0, skip_overlap=False). The threshold equals the published result for pyannote's 3.1 and community-1 pipelines on the same protocol. See docs/decisions/0001-python-3-15-stack.md for the provider question this raises on Python 3.15.
+    dataset: VoxConverse v0.3 test
+    collar_seconds: 0.0
+    skip_overlap: false
+    metric: error_rate
+    threshold: 0.112
+    lower_is_better: true
+    confirmed: 2026-11-29
+    verify: uv run python -m evals.run --criterion diarization-error-rate
+
+  - id: no-score-regression
+    phase: tune
+    description: No tuning change merges with a lower score on any criterion above than the last recorded baseline.
+    metric: pass
+    threshold: all
+    verify: uv run python -m evals.run --compare-baseline
