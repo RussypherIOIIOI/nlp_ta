@@ -1,0 +1,55 @@
+# Telecom terms for the domain stage, by language and category.
+#
+# Terms are matched case-insensitively as whole words; a space in a term also
+# matches a hyphen ("sim card" finds "SIM-card"). The longest term wins where
+# terms overlap. Generic words that only sometimes concern telecoms ("plan",
+# "account", "issue", "problem", "case") are left out on purpose: the legacy
+# application counted them and reported ordinary sentences as telecom talk.
+#
+# Every term here is also removed from the language's stopword list, so the
+# keyphrase stage can surface it.
+#
+# Languages without a list here report the domain stage as skipped. Lists for
+# ru, ar, hi, zh and ja wait for review by a fluent speaker.
+
+en:
+  billing: [bill, bills, billing, invoice, invoices, overcharge, overcharged, refund, refunds, late fee, payment plan]
+  network: [outage, outages, signal, coverage, dropped call, dropped calls, internet, broadband, wifi, wi-fi, 4g, 5g, lte, latency, bandwidth, roaming, network, mobile data]
+  device: [router, modem, sim card, sim, handset, smartphone, phone, mobile phone, set-top box]
+  plan: [data plan, mobile plan, phone plan, prepaid, postpaid, voicemail, sms, text message, top-up, tariff]
+  contract: [contract, cancel, cancellation, early termination fee, port out, number porting, switch provider]
+
+es:
+  billing: [factura, facturas, facturación, cobro indebido, reembolso, recargo]
+  network: [cobertura, señal, internet, wifi, fibra, fibra óptica, itinerancia, roaming, red móvil, caída del servicio, corte de servicio, datos móviles, 4g, 5g]
+  device: [router, módem, tarjeta sim, sim, teléfono móvil, móvil, celular, smartphone]
+  plan: [plan de datos, tarifa, prepago, pospago, buzón de voz, sms, recarga]
+  contract: [contrato, cancelar, cancelación, portabilidad, permanencia]
+
+pt:
+  billing: [fatura, faturas, cobrança, cobrança indevida, reembolso]
+  network: [cobertura, sinal, internet, wifi, fibra, fibra óptica, roaming, rede móvel, dados móveis, 4g, 5g]
+  device: [roteador, router, modem, chip, cartão sim, sim, celular, telemóvel, smartphone]
+  plan: [plano de dados, pré-pago, pós-pago, correio de voz, sms, recarga, tarifa]
+  contract: [contrato, cancelar, cancelamento, portabilidade, fidelização]
+
+fr:
+  billing: [facture, factures, facturation, remboursement, prélèvement]
+  network: [couverture, réseau mobile, signal, internet, wifi, fibre, itinérance, roaming, panne, données mobiles, 4g, 5g]
+  device: [box internet, routeur, modem, carte sim, sim, smartphone, téléphone portable, portable]
+  plan: [forfait, forfait mobile, prépayé, messagerie vocale, sms, recharge]
+  contract: [contrat, résiliation, résilier, portabilité, engagement]
+
+de:
+  billing: [rechnung, rechnungen, abrechnung, gutschrift, rückerstattung]
+  network: [netz, netzabdeckung, empfang, signal, internet, wlan, glasfaser, roaming, störung, ausfall, mobile daten, 4g, 5g, lte]
+  device: [router, modem, sim-karte, sim, smartphone, handy]
+  plan: [tarif, datentarif, prepaid, mailbox, sms, guthaben]
+  contract: [vertrag, kündigung, kündigen, rufnummernmitnahme, vertragslaufzeit]
+
+it:
+  billing: [bolletta, bollette, fattura, fatturazione, rimborso, addebito]
+  network: [segnale, copertura, internet, wifi, fibra, roaming, rete mobile, guasto, disservizio, dati mobili, 4g, 5g]
+  device: [router, modem, sim, scheda sim, smartphone, cellulare]
+  plan: [piano dati, ricaricabile, ricarica, segreteria telefonica, sms, tariffa]
+  contract: [contratto, disdetta, disdire, recesso, portabilità]

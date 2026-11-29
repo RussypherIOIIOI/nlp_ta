@@ -1,0 +1,10 @@
+Agent: Thank you for calling Northwind Telecom, this is Sam. How can I help?
+Customer: Hi. My internet has been down since Monday and the router shows a red light.
+Customer: I work from home, so this outage is costing me money.
+Agent: I'm sorry to hear that. Can I confirm a contact number for you?
+Customer: Yes, it's +1 202-555-0143, or email jane.doe@example.com.
+Agent: Thanks. I can see an outage in your area. Engineers expect a fix by tomorrow at 5:00 pm.
+Agent: I'll add a credit for the lost days to your next bill.
+Customer: Okay. If it happens again I will cancel my contract and switch provider.
+Agent: I understand. I've noted that on your account. Is there anything else?
+Customer: No, that's all. Thanks.
