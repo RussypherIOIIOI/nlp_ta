@@ -50,7 +50,9 @@ FileName = Annotated[str, AfterValidator(_is_file_name)]
 
 
 class _Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    # allow_inf_nan=False: pydantic would otherwise accept inf and serialise it
+    # as null, which neither round-trips nor matches the committed schema.
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
 class SourceFormat(StrEnum):

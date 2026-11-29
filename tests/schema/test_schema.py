@@ -17,6 +17,7 @@ from nlp_ta.schema import (
     AnalysisResult,
     AnalysisWarning,
     Entity,
+    Keyphrase,
     LanguageDetection,
     LanguageTier,
     RedactionReport,
@@ -187,3 +188,15 @@ def test_committed_json_schema_matches_models():
         "schema/analysis_result.schema.json is out of date; regenerate it with "
         "`uv run python -m nlp_ta.schema > schema/analysis_result.schema.json`"
     )
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
+def test_non_finite_numbers_are_rejected(value):
+    # Pydantic would serialise these as null, which breaks the round trip and
+    # the committed JSON Schema.
+    with pytest.raises(ValidationError):
+        _segment(start_seconds=value, end_seconds=None)
+    with pytest.raises(ValidationError):
+        StageProvenance(stage="sentiment", provider="offline-stub", duration_ms=value)
+    with pytest.raises(ValidationError):
+        Keyphrase(text="router", score=value)

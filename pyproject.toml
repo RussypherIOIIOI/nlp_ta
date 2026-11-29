@@ -56,7 +56,9 @@ ignore = ["E501"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
-testpaths = ["tests"]
+# legacy/tests guards the legacy app against runtime installs and TLS
+# weakening; its behavioural tests skip when the legacy dependencies are absent.
+testpaths = ["tests", "legacy/tests"]
 addopts = "-q -m 'not legacy and not integration'"
 xfail_strict = true
 markers = [
