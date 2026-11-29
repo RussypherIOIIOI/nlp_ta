@@ -38,7 +38,7 @@ from nlp_ta.errors import InputError, ProviderUnavailable
 from nlp_ta.ingest import decode, detect_format, parse_text
 from nlp_ta.language_id import identify
 from nlp_ta.observability import get_logger
-from nlp_ta.redact import SpeakerRedactor, redact
+from nlp_ta.redact import SpeakerRedactor, phone_regions, redact
 from nlp_ta.schema import (
     AnalysisResult,
     AnalysisWarning,
@@ -187,6 +187,13 @@ def analyze_text(
 
     with run.stage(Stage.REDACT, "pii-recognizers", f"phonenumbers {version('phonenumbers')}"):
         transcript, report = _redact(raw, tag)
+        if not phone_regions(tag)[1]:
+            run.warn(
+                Stage.REDACT,
+                "phone_regions_unknown",
+                f"No national phone number formats are known for {tag!r}; phone numbers are "
+                "redacted in international (+) format and US and UK formats only.",
+            )
 
     plan = stages_for(detection.tier, audio=False)
     for stage in _ANALYSIS_STAGES:

@@ -7,7 +7,7 @@ Mastercard test card numbers, the IBAN examples from the ECBS registry, US
 
 import pytest
 
-from nlp_ta.redact import SpeakerRedactor, find_pii, redact, strip_placeholders
+from nlp_ta.redact import SpeakerRedactor, find_pii, phone_regions, redact, strip_placeholders
 
 # (text, language, kind, value) for every identifier in the synthetic set.
 SYNTHETIC_PII = [
@@ -89,3 +89,54 @@ def test_speaker_labels_with_identifiers_get_stable_numbered_placeholders():
     assert speakers.redact("+1 202-555-0143") == "[PHONE 1]"
     assert speakers.redact("+44 20 7946 0958") == "[PHONE 2]"
     assert speakers.counts == {"phone": 2, "email": 1}
+
+
+# Review fixes ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "value"),
+    [
+        ("Bel me op 020 1234567 vandaag", "nl", "020 1234567"),
+        ("Bel 02 511 11 11 morgen", "nl-BE", "02 511 11 11"),
+        ("Zadzwoń pod 512 345 678 jutro", "pl", "512 345 678"),
+        ("Ring på 070-123 45 67 i dag", "sv", "070-123 45 67"),
+        ("Llame al 55 1234 5678 hoy", "es-MX", "55 1234 5678"),
+    ],
+)
+def test_redaction_uses_national_formats_for_every_supported_language(text, language, value):
+    redacted, counts = redact(text, language)
+    assert value not in redacted and counts == {"phone": 1}
+
+
+def test_every_detectable_language_has_phone_regions_or_is_known_to_lack_them():
+    from nlp_ta.language_id import _identifier, text_supported_languages
+
+    detectable = set(_identifier().nb_classes) | text_supported_languages()
+    unmapped = {code for code in detectable if not phone_regions(code)[1]}
+    # Languages with no country of their own.
+    assert unmapped == {"eo", "grc", "hbo", "la", "sa", "vo", "zxx"}
+
+
+def test_phone_regions_are_valid_and_put_the_tag_region_first():
+    import phonenumbers
+
+    regions, known = phone_regions("nl-BE")
+    assert known and regions[0] == "BE"
+    assert phone_regions("und") == (("US", "GB"), False)
+    for code in ("nl", "pl", "yue", "sw"):
+        assert set(phone_regions(code)[0]) <= phonenumbers.SUPPORTED_REGIONS
+
+
+@pytest.mark.parametrize(
+    ("text", "value"),
+    [
+        ("Host 2001:db8::192.0.2.1 down", "2001:db8::192.0.2.1"),
+        ("Peer ::ffff:192.0.2.128 seen.", "::ffff:192.0.2.128"),
+        ("Loopback ::1 only", "::1"),
+    ],
+)
+def test_ipv6_addresses_are_redacted_whole_including_embedded_ipv4(text, value):
+    redacted, counts = redact(text, "en")
+    assert counts == {"ip": 1}
+    assert value not in redacted and ".0.2." not in redacted

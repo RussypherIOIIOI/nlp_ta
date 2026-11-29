@@ -74,3 +74,17 @@ def test_schema_command_prints_the_contract(capsys):
 def test_version(capsys):
     assert main(["--version"]) == EXIT_OK
     assert "nlp-ta 0.1.0" in capsys.readouterr().out
+
+
+def test_unwritable_output_is_a_structured_error(call, tmp_path, capsys):
+    target = tmp_path / "missing-dir" / "result.json"
+    assert main(["analyze", str(call), "--output", str(target)]) == EXIT_INPUT
+    error = json.loads(capsys.readouterr().err.splitlines()[-1])["error"]
+    assert error["code"] == "output_failed"
+    assert not list(tmp_path.glob("**/*.tmp"))
+
+
+def test_unknown_log_level_is_a_usage_error(call, tmp_path):
+    assert main(["analyze", str(call), "--log-level", "verbose"]) == EXIT_USAGE
+    target = str(tmp_path / "out.json")
+    assert main(["analyze", str(call), "--log-level", "debug", "--output", target]) == EXIT_OK

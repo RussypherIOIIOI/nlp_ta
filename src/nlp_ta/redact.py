@@ -23,10 +23,14 @@ import ipaddress
 import re
 from collections import Counter
 from dataclasses import dataclass
+from functools import cache
+from importlib.resources import files
 
 import phonenumbers
+import yaml
+from phonenumbers import SUPPORTED_REGIONS
 
-from nlp_ta.languages import primary_subtag
+from nlp_ta.languages import canonical_tag
 
 # Most specific first: when two matches overlap, the earlier kind wins.
 KINDS: tuple[str, ...] = ("iban", "card", "email", "ip", "phone")
@@ -40,25 +44,14 @@ _IBAN = re.compile(
 )
 _CARD = re.compile(r"(?<![\d.,-])\d(?:[ -]?\d){12,18}(?![\d,-]|\.\d)")
 _IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+# Two to seven colon groups (a group may be empty, as in "::1"), ending in a
+# hex group or an embedded IPv4 address ("::ffff:192.0.2.1"). Candidates are
+# validated with the ipaddress module, so times such as 10:30:45 drop out.
 _IPV6 = re.compile(
-    r"(?<![\w:])(?:[0-9A-Fa-f]{1,4}:){1,7}:?(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?(?![\w:])"
+    r"(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4})(?![\w:]|\.\d)"
 )
 
-# Regions whose national number formats are tried for each language, besides
-# numbers written in international (+) format, which are found everywhere.
-_PHONE_REGIONS: dict[str, tuple[str, ...]] = {
-    "en": ("US", "GB", "CA", "AU", "IN"),
-    "es": ("ES", "MX", "AR", "CO", "US"),
-    "pt": ("BR", "PT"),
-    "fr": ("FR", "BE", "CA", "CH"),
-    "de": ("DE", "AT", "CH"),
-    "it": ("IT", "CH"),
-    "ru": ("RU", "KZ", "BY"),
-    "ar": ("SA", "AE", "EG", "MA", "JO"),
-    "hi": ("IN",),
-    "zh": ("CN", "TW", "HK", "SG"),
-    "ja": ("JP",),
-}
+# Used when a language has no regions in data/phone_regions.yaml.
 _DEFAULT_REGIONS = ("US", "GB")
 
 
@@ -175,6 +168,8 @@ def _ips(text: str) -> list[Span]:
     spans = []
     for pattern in (_IPV4, _IPV6):
         for match in pattern.finditer(text):
+            if not any(char.isalnum() for char in match.group()):
+                continue  # a bare "::" is punctuation, not an address
             try:
                 ipaddress.ip_address(match.group())
             except ValueError:
@@ -183,8 +178,34 @@ def _ips(text: str) -> list[Span]:
     return spans
 
 
+@cache
+def _region_table() -> dict[str, tuple[str, ...]]:
+    raw = yaml.safe_load(files("nlp_ta").joinpath("data/phone_regions.yaml").read_text("utf-8"))
+    return {str(language): tuple(regions) for language, regions in raw.items()}
+
+
+@cache
+def phone_regions(language: str) -> tuple[tuple[str, ...], bool]:
+    """Regions whose national formats are tried, and whether any are known.
+
+    A region subtag in the tag ("nl-BE", "es-MX") comes first. When nothing
+    is known for the language, US and GB formats are tried and the second
+    value is False, so the caller can warn that national formats may be missed.
+    """
+    parts = canonical_tag(language).split("-")
+    regions = list(_region_table().get(parts[0], ()))
+    tagged = [p for p in parts[1:] if len(p) == 2 and p.isalpha() and p in SUPPORTED_REGIONS]
+    for region in reversed(tagged):
+        if region in regions:
+            regions.remove(region)
+        regions.insert(0, region)
+    if not regions:
+        return _DEFAULT_REGIONS, False
+    return tuple(regions), True
+
+
 def _phones(text: str, language: str) -> list[Span]:
-    regions = _PHONE_REGIONS.get(primary_subtag(language), _DEFAULT_REGIONS)
+    regions, _ = phone_regions(language)
     found: set[Span] = set()
     for region in (*regions, "ZZ"):
         matcher = phonenumbers.PhoneNumberMatcher(

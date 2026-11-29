@@ -1,7 +1,7 @@
 """Command line: `nlp-ta analyze FILE` prints the AnalysisResult as JSON.
 
-Exit codes: 0 success, 1 the input cannot be analysed, 2 usage error,
-3 unexpected internal error. Errors go to stderr as JSON
+Exit codes: 0 success, 1 the input cannot be analysed or the output cannot be
+written, 2 usage error, 3 unexpected internal error. Errors go to stderr as JSON
 ({"error": {"code": ..., "message": ...}}); logs go to stderr as JSON lines.
 Neither ever contains transcript text.
 """
@@ -23,6 +23,7 @@ from nlp_ta.pipeline import analyze_file
 from nlp_ta.schema import SourceFormat
 
 EXIT_OK, EXIT_INPUT, EXIT_USAGE, EXIT_INTERNAL = 0, 1, 2, 3
+_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
 def _summary_length(value: str) -> int:
@@ -55,7 +56,13 @@ def _parser() -> argparse.ArgumentParser:
         f"(default {SUMMARY_SENTENCES_DEFAULT})",
     )
     analyze.add_argument("--output", type=Path, help="write the JSON here instead of stdout")
-    analyze.add_argument("--log-level", default="WARNING", help="log level (default WARNING)")
+    analyze.add_argument(
+        "--log-level",
+        type=str.upper,
+        choices=_LOG_LEVELS,
+        default="WARNING",
+        help="log level (default WARNING)",
+    )
 
     schema_command = commands.add_parser("schema", help="print or write the result JSON Schema")
     schema_command.add_argument("--write", metavar="PATH", help="write the schema to PATH")
@@ -105,10 +112,17 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_INTERNAL
 
     text = result.model_dump_json(indent=2) + "\n"
-    if args.output:
-        _write_atomically(args.output, text)
-    else:
+    if not args.output:
         sys.stdout.write(text)
+        return EXIT_OK
+    try:
+        _write_atomically(args.output, text)
+    except OSError as error:
+        _error(
+            "output_failed",
+            f"The result could not be written to the output path ({type(error).__name__}).",
+        )
+        return EXIT_INPUT
     return EXIT_OK
 
 

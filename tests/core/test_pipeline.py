@@ -237,3 +237,11 @@ def test_analyze_file_enforces_the_size_limit(tmp_path, monkeypatch):
     with pytest.raises(InputError) as caught:
         analyze_file(path)
     assert caught.value.code == "file_too_large"
+
+
+def test_language_without_phone_regions_warns_on_the_redact_stage():
+    result = _analyse("ok +1 202-555-0143")
+    warning = next(w for w in result.warnings if w.code == "phone_regions_unknown")
+    assert warning.stage is Stage.REDACT
+    known = _analyse()
+    assert "phone_regions_unknown" not in {w.code for w in known.warnings}
