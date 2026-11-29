@@ -1,5 +1,7 @@
 """The manifest, system prompt and success criteria agree with the package."""
 
+import tomllib
+from datetime import date
 from pathlib import Path
 
 import yaml
@@ -44,9 +46,50 @@ def test_criteria_are_complete_and_unique():
         assert criterion["verify"].startswith("uv run ")
 
 
-def test_model_quality_thresholds_are_marked_as_proposed():
-    # Quality thresholds need the owner's sign-off before Evaluate; a numeric
-    # threshold in that phase without the flag would look settled when it is not.
+def test_model_quality_thresholds_are_confirmed_or_marked_proposed():
+    # A quality threshold without either mark would look settled when nobody
+    # signed it off.
     for criterion in CRITERIA:
         if criterion["phase"] == "evaluate":
-            assert criterion.get("proposed") is True, criterion["id"]
+            confirmed = isinstance(criterion.get("confirmed"), date)
+            proposed = criterion.get("proposed") is True
+            assert confirmed != proposed, criterion["id"]
+
+
+# Thresholds the owner confirmed on 2026-11-29. Changing one here is a
+# decision, not a fix: never lower a value to make an evaluation pass.
+CONFIRMED_THRESHOLDS = {
+    "language-id-accuracy": 0.95,
+    "segmentation-f1": 0.90,
+    "sentiment-macro-f1": 0.65,
+    "entity-f1": 0.60,
+    "asr-error-rate": 0.20,
+    "summary-judge": 4.0,
+}
+
+
+def test_confirmed_thresholds_are_unchanged():
+    confirmed = {
+        criterion["id"]: criterion["threshold"]
+        for criterion in CRITERIA
+        if isinstance(criterion.get("confirmed"), date)
+    }
+    assert confirmed == CONFIRMED_THRESHOLDS
+
+
+def test_service_binds_to_localhost_on_the_allocated_port():
+    # 8000 is insight-agent and 8001 research_assistant; 8002 is free on the
+    # owner's machine and outside the Windows dynamic port range.
+    assert MANIFEST["port"] == 8002
+    assert MANIFEST["host"] == "127.0.0.1"
+
+
+def test_manifest_python_range_matches_pyproject():
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert MANIFEST["python"] == pyproject["project"]["requires-python"] == ">=3.12,<3.16"
+
+
+def test_default_providers_exclude_components_without_python_3_15_support():
+    # See docs/decisions/0001-python-3-15-stack.md for why each was replaced.
+    excluded = {"faster-whisper", "pyannote", "presidio", "lingua", "bertopic", "onnxruntime"}
+    assert not excluded & set(MANIFEST["model"]["local_providers"])

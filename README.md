@@ -33,13 +33,21 @@ phase implements against.
   commits to tiers (`src/nlp_ta/languages.py`). Tier 1 targets English,
   Spanish, French, German, Portuguese, Italian, Japanese, Chinese, Russian,
   Arabic and Hindi; each keeps its place only if it passes the evaluation
-  thresholds. Other languages get the stages their providers support.
+  thresholds, and they are validated in the order set in `VALIDATION_ORDER`,
+  English first. Other languages get the stages their providers support.
 - **The manifest.** [`agent.yaml`](agent.yaml) is the agent's discovery
   record for jarvis-runtime. [`system_prompt.md`](system_prompt.md) is used
   only by the opt-in LLM stages, which receive redacted text.
+- **Python 3.12 to 3.15.** Every default component installs on all four, on
+  Linux and Windows, and CI requires all four. Five planned components did
+  not, and were replaced; [decision 0001](docs/decisions/0001-python-3-15-stack.md)
+  records why and what changed.
+- **Service address.** The API listens on `127.0.0.1:8002` by default: 8000
+  and 8001 belong to insight-agent and research_assistant.
 - **Success criteria.** [`evals/criteria.yaml`](evals/criteria.yaml) lists
-  what each later phase must pass. Model-quality thresholds are marked
-  proposed until confirmed.
+  what each later phase must pass. The six model-quality thresholds were
+  confirmed on 2026-11-29 and a test pins them; the diarization threshold is
+  still proposed.
 - **Regression cases.** Every defect reproduced in the review is a case in
   `tests/regression/`. The legacy tests prove each defect exists in the old
   code; the rebuild tests are strict expected failures that Build must turn
@@ -78,6 +86,7 @@ schema/            committed JSON Schema of AnalysisResult
 tests/schema/      contract tests for the schema, language policy, manifest and criteria
 tests/regression/  one case per defect found in the review
 evals/             success criteria; the evaluation runner arrives in Phase 5
+docs/decisions/    architecture decisions, with evidence
 agent.yaml         agent manifest
 system_prompt.md   prompt for the opt-in LLM stages
 legacy/            the original desktop application
@@ -95,3 +104,4 @@ Proposed: this repository, registered with jarvis-runtime through
 | 2026-11-05 | Claude | Review of `main` at 06591b2 (runtime, security, application layer, stack research) and the overhaul plan |
 | 2026-11-28 | Claude | Phase 0: removed the runtime install and TLS bypass (pull request #1, merged by the owner) |
 | 2026-11-28 | Claude | Define: legacy move, result schema, language tiers, manifest, criteria, regression cases |
+| 2026-11-29 | Owner, Claude | Owner confirmed thresholds, tier 1 languages, Python 3.15 support and port 8002; Claude replaced five components that lack 3.15 support (decision 0001) |

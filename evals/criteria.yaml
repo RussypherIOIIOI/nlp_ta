@@ -1,9 +1,10 @@
 # Success criteria for nlp_ta, written in the Define phase.
 #
 # Each criterion names the phase whose exit gate checks it and the command
-# that verifies it. Thresholds marked `proposed: true` are starting values
-# for model quality; the owner confirms or changes them before the Evaluate
-# phase, and none may be lowered to make a run pass.
+# that verifies it. Model-quality thresholds carry either `confirmed: <date>`
+# (the owner signed them off) or `proposed: true` (awaiting sign-off). No
+# threshold may be lowered to make a run pass; tests/schema/test_manifest.py
+# pins the confirmed values.
 #
 # Datasets: FLORES+ devtest (language ID, segmentation), FLEURS (speech),
 # WikiANN and MultiCoNER (entities), a hand-labelled call-centre set
@@ -31,6 +32,13 @@ criteria:
     threshold: all
     verify: uv run pytest -q tests/schema
 
+  - id: python-support
+    phase: build
+    description: Every default dependency installs from wheels or pure-Python sources, with no compiler, on Python 3.12, 3.13, 3.14 and 3.15 on Linux and Windows.
+    metric: pass
+    threshold: all
+    verify: uv run python -m evals.check_python_support
+
   - id: determinism
     phase: build
     description: The same input with the same providers gives the same result, apart from trace_id and created_at.
@@ -57,7 +65,7 @@ criteria:
     description: Language ID accuracy per tier 1 language on FLORES+ devtest sentences.
     metric: accuracy
     threshold: 0.95
-    proposed: true
+    confirmed: 2026-11-29
     verify: uv run python -m evals.run --criterion language-id-accuracy
 
   - id: segmentation-f1
@@ -65,7 +73,7 @@ criteria:
     description: Sentence boundary F1 per tier 1 language on FLORES+ paragraphs joined without newlines.
     metric: f1
     threshold: 0.90
-    proposed: true
+    confirmed: 2026-11-29
     verify: uv run python -m evals.run --criterion segmentation-f1
 
   - id: sentiment-macro-f1
@@ -73,7 +81,7 @@ criteria:
     description: Sentiment macro F1 per tier 1 language on the call-centre set.
     metric: macro_f1
     threshold: 0.65
-    proposed: true
+    confirmed: 2026-11-29
     verify: uv run python -m evals.run --criterion sentiment-macro-f1
 
   - id: entity-f1
@@ -81,7 +89,7 @@ criteria:
     description: Entity F1 for person, organisation and location per tier 1 language on WikiANN or MultiCoNER.
     metric: f1
     threshold: 0.60
-    proposed: true
+    confirmed: 2026-11-29
     verify: uv run python -m evals.run --criterion entity-f1
 
   - id: asr-error-rate
@@ -90,7 +98,7 @@ criteria:
     metric: error_rate
     threshold: 0.20
     lower_is_better: true
-    proposed: true
+    confirmed: 2026-11-29
     verify: uv run python -m evals.run --criterion asr-error-rate
 
   - id: summary-judge
@@ -99,8 +107,17 @@ criteria:
     metric: rubric_mean
     threshold: 4.0
     scale: 1-5
-    proposed: true
+    confirmed: 2026-11-29
     verify: uv run python -m evals.run --criterion summary-judge
+
+  - id: diarization-error-rate
+    phase: evaluate
+    description: Diarization error rate on the VoxConverse test set, scored with a 0.25 second collar. Added when pyannote was replaced by SpeechBrain embeddings plus clustering for Python 3.15 support.
+    metric: error_rate
+    threshold: 0.25
+    lower_is_better: true
+    proposed: true
+    verify: uv run python -m evals.run --criterion diarization-error-rate
 
   - id: no-score-regression
     phase: tune

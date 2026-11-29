@@ -13,7 +13,11 @@ placement: >-
   through this manifest. Proposed default; awaiting the owner's decision.
 system_prompt: system_prompt.md
 result_schema: schema/analysis_result.schema.json
-# Proposed port; confirm against the ports other agents use in jarvis-runtime.
+python: ">=3.12,<3.16"
+# 8000 is insight-agent and 8001 research_assistant. 8002 was free on the
+# owner's machine on 2026-11-29 and is outside the Windows dynamic port range
+# (49152 to 65535). Bind to localhost unless deliberately exposed.
+host: 127.0.0.1
 port: 8002
 invoke:
   method: POST
@@ -30,7 +34,9 @@ model:
   # The offline stub is deterministic and needs no downloads or keys. It is
   # the default in tests and CI.
   default_provider: offline-stub
-  local_providers: [faster-whisper, pyannote, lingua, wtpsplit, gliner, presidio, multilingual-e5]
+  # Every default provider installs on Python 3.12 to 3.15 on Linux and
+  # Windows; see docs/decisions/0001-python-3-15-stack.md.
+  local_providers: [whisper-transformers, silero-vad, speechbrain-ecapa, glotlid, py3langid, wtpsplit-sat, pii-recognizers, gliner, multilingual-e5, keybert]
   # Hosted and local LLMs are opt-in and receive redacted text only.
   llm_providers: [anthropic, ollama]
   llm_enabled_by_default: false

@@ -25,6 +25,25 @@ TIER_1_TARGETS: frozenset[str] = frozenset(
     {"en", "es", "fr", "de", "pt", "it", "ja", "zh", "ru", "ar", "hi"}
 )
 
+# Order in which tier 1 languages are validated. English first, for parity
+# with the legacy application; then the other Latin-script languages, which
+# share tokenisation and segmentation behaviour; then Cyrillic, Arabic and
+# Devanagari; Chinese and Japanese last, since they need the most
+# segmentation work. The owner may reorder.
+VALIDATION_ORDER: tuple[str, ...] = (
+    "en",
+    "es",
+    "pt",
+    "fr",
+    "de",
+    "it",
+    "ru",
+    "ar",
+    "hi",
+    "zh",
+    "ja",
+)
+
 _STAGES_BY_TIER: dict[LanguageTier, frozenset[str]] = {
     LanguageTier.FULL: frozenset(
         {

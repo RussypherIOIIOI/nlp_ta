@@ -7,12 +7,23 @@ support, and the result says which stages were skipped.
 
 import pytest
 
-from nlp_ta.languages import TIER_1_TARGETS, primary_subtag, stages_for, tier_for
+from nlp_ta.languages import (
+    TIER_1_TARGETS,
+    VALIDATION_ORDER,
+    primary_subtag,
+    stages_for,
+    tier_for,
+)
 from nlp_ta.schema import LanguageTier
 
 
 def test_tier_1_targets_are_the_validation_set():
     assert {"en", "es", "fr", "de", "pt", "it", "ja", "zh", "ru", "ar", "hi"} == TIER_1_TARGETS
+
+
+def test_validation_order_covers_every_target_once_starting_with_english():
+    assert sorted(VALIDATION_ORDER) == sorted(TIER_1_TARGETS)
+    assert VALIDATION_ORDER[0] == "en"
 
 
 @pytest.mark.parametrize(
