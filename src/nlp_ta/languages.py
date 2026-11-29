@@ -10,14 +10,25 @@ to tiers instead (see the overhaul plan):
 - Tier 4 (UNSUPPORTED): language ID runs, so the caller learns what it was.
 
 Tier 1 membership is a deliberate list. Tiers 2 and 3 come from the language
-lists of the providers installed at run time, which Build supplies.
+lists of the providers installed at run time, which Build supplies. This
+module imports nothing from the rest of the package, so the schema and the
+stage plan can both depend on it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection
+from enum import IntEnum
 
-from nlp_ta.schema import LanguageTier
+
+class LanguageTier(IntEnum):
+    """How much of the pipeline is validated for a language."""
+
+    FULL = 1
+    PARTIAL = 2
+    TRANSCRIPTION_ONLY = 3
+    UNSUPPORTED = 4
+
 
 # The validation targets for tier 1. A language stays on this list only if
 # the evaluation phase shows it meets the thresholds in evals/criteria.yaml.
@@ -44,32 +55,30 @@ VALIDATION_ORDER: tuple[str, ...] = (
     "ja",
 )
 
-_STAGES_BY_TIER: dict[LanguageTier, frozenset[str]] = {
-    LanguageTier.FULL: frozenset(
-        {
-            "transcribe",
-            "language_id",
-            "segment",
-            "redact",
-            "sentiment",
-            "entities",
-            "keyphrases",
-            "topics",
-            "summary",
-            "domain",
-        }
-    ),
-    LanguageTier.PARTIAL: frozenset(
-        {"transcribe", "language_id", "segment", "redact", "keyphrases", "topics", "summary"}
-    ),
-    LanguageTier.TRANSCRIPTION_ONLY: frozenset({"transcribe", "language_id", "redact"}),
-    LanguageTier.UNSUPPORTED: frozenset({"language_id"}),
-}
-
 
 def primary_subtag(tag: str) -> str:
     """The language part of a BCP 47 tag, lower-cased: "pt-BR" gives "pt"."""
     return tag.split("-", 1)[0].lower()
+
+
+def canonical_tag(tag: str) -> str:
+    """BCP 47 tags are case-insensitive; return the conventional casing.
+
+    The language subtag is lower case, a 4-letter script subtag is title case,
+    a 2-letter region subtag is upper case, and everything else (numeric
+    regions such as 419, variants) is lower case: "zh-hant-tw" gives
+    "zh-Hant-TW". Validation of the shape happens after this.
+    """
+    parts = tag.split("-")
+    out = [parts[0].lower()]
+    for part in parts[1:]:
+        if len(part) == 4 and part.isalpha():
+            out.append(part.title())
+        elif len(part) == 2 and part.isalpha():
+            out.append(part.upper())
+        else:
+            out.append(part.lower())
+    return "-".join(out)
 
 
 def tier_for(
@@ -87,8 +96,3 @@ def tier_for(
     if language in speech_supported:
         return LanguageTier.TRANSCRIPTION_ONLY
     return LanguageTier.UNSUPPORTED
-
-
-def stages_for(tier: LanguageTier) -> frozenset[str]:
-    """Pipeline stages that run by default for a tier."""
-    return _STAGES_BY_TIER[tier]

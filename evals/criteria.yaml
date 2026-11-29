@@ -7,23 +7,23 @@
 # pins the confirmed values.
 #
 # Datasets: FLORES+ devtest (language ID, segmentation), FLEURS (speech),
-# WikiANN and MultiCoNER (entities), a hand-labelled call-centre set
+# WikiANN (entities), a hand-labelled call-centre set
 # (sentiment, PII). Licences are checked before any dataset is committed.
 
 criteria:
   - id: offline-suite
     phase: build
-    description: The full test suite passes with networking disabled and no model downloads.
+    description: The full test suite passes with networking disabled and no model downloads. pytest-socket blocks network sockets and the test configuration sets the Hugging Face hubs offline, so a test that reaches the network fails.
     metric: pass
     threshold: all
     verify: uv run pytest -q
 
   - id: regression-cases
     phase: build
-    description: Every defect reproduced in the review is fixed; tests/regression has no remaining xfail markers.
+    description: Every defect reproduced in the review is fixed. --runxfail turns any remaining expected failure into a failure, and the marker filter includes the integration cases.
     metric: pass
     threshold: all
-    verify: uv run pytest -q tests/regression
+    verify: uv run pytest -q tests/regression -m 'not legacy' --runxfail
 
   - id: schema-conformance
     phase: build
@@ -86,7 +86,7 @@ criteria:
 
   - id: entity-f1
     phase: evaluate
-    description: Entity F1 for person, organisation and location per tier 1 language on WikiANN or MultiCoNER.
+    description: Entity F1 for person, organisation and location per tier 1 language on the WikiANN test split (unimelb-nlp/wikiann, pinned by dataset revision when first downloaded), which covers all eleven tier 1 languages.
     metric: f1
     threshold: 0.60
     confirmed: 2026-11-29

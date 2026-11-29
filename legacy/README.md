@@ -47,9 +47,10 @@ Prerequisites
 Python 3.12 to 3.15 (clean installs tested on 3.12.3, 3.13.18 and 3.15.2). On 3.15, wordcloud has no prebuilt wheel yet, so pip compiles it and a C compiler is needed (on Windows, the Microsoft C++ Build Tools)
 pip (Python package manager)
 Installation
-Clone or download the project:
+Clone the repository and change into this folder:
 
-cd nlp-ta
+git clone https://github.com/RussypherIOIIOI/nlp_ta.git
+cd nlp_ta/legacy
 Create a virtual environment (recommended):
 
 python -m venv .venv

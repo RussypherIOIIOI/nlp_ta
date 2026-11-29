@@ -26,6 +26,11 @@ invoke:
     transcript: file upload or text
     source_format: optional; detected from the file name when omitted
     language: optional BCP 47 tag; detected when omitted
+    summary_sentences: optional integer from 1 to 10; default 3
+    # A retry with the same key within 24 hours returns the first request's
+    # result, or waits for it if still running, instead of analysing again.
+    # This matters most when billable LLM stages are enabled.
+    idempotency_key: optional string of 1 to 128 characters
   response: AnalysisResult
 health:
   method: GET
@@ -41,14 +46,15 @@ model:
   llm_providers: [anthropic, ollama]
   llm_enabled_by_default: false
   llm_input: redacted_text_only
-stages: [ingest, transcribe, language_id, segment, redact, sentiment, entities, keyphrases, topics, summary, domain, report]
+# Must match nlp_ta.stages.Stage, in the same order.
+stages: [ingest, transcribe, diarize, language_id, segment, redact, sentiment, entities, keyphrases, topics, summary, domain, report]
 languages:
   policy: tiers
   tier_1_targets: [en, es, fr, de, pt, it, ja, zh, ru, ar, hi]
 guardrails:
   runtime_network: none, except opt-in LLM providers
   model_downloads: only through `nlp-ta models fetch`, pinned by revision hash
-  pii: redacted before logging, LLM calls and export
+  pii: redacted for every language tier, before logging, LLM calls, results and export
   logs: structured JSON with trace IDs; no transcript text
 limits:
   max_text_file_mb: 100

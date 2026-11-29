@@ -10,11 +10,11 @@ import pytest
 from nlp_ta.languages import (
     TIER_1_TARGETS,
     VALIDATION_ORDER,
+    LanguageTier,
+    canonical_tag,
     primary_subtag,
-    stages_for,
     tier_for,
 )
-from nlp_ta.schema import LanguageTier
 
 
 def test_tier_1_targets_are_the_validation_set():
@@ -33,6 +33,14 @@ def test_primary_subtag(tag, expected):
     assert primary_subtag(tag) == expected
 
 
+@pytest.mark.parametrize(
+    ("tag", "expected"),
+    [("EN", "en"), ("pt-br", "pt-BR"), ("ZH-HANT-tw", "zh-Hant-TW"), ("es-419", "es-419")],
+)
+def test_canonical_tag(tag, expected):
+    assert canonical_tag(tag) == expected
+
+
 def test_tier_1_by_primary_subtag():
     assert tier_for("pt-BR") is LanguageTier.FULL
     assert tier_for("zh-Hant") is LanguageTier.FULL
@@ -48,13 +56,3 @@ def test_tier_3_when_only_speech_or_language_id_supports_it():
 
 def test_unknown_language_is_unsupported():
     assert tier_for("xx") is LanguageTier.UNSUPPORTED
-
-
-def test_stages_shrink_with_tier():
-    full = stages_for(LanguageTier.FULL)
-    partial = stages_for(LanguageTier.PARTIAL)
-    transcription = stages_for(LanguageTier.TRANSCRIPTION_ONLY)
-    assert {"transcribe", "language_id", "redact", "sentiment", "entities", "summary"} <= full
-    assert "sentiment" not in partial and "redact" in partial
-    assert transcription == {"transcribe", "language_id", "redact"}
-    assert stages_for(LanguageTier.UNSUPPORTED) == {"language_id"}

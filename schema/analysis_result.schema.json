@@ -13,8 +13,7 @@
           "type": "string"
         },
         "stage": {
-          "title": "Stage",
-          "type": "string"
+          "$ref": "#/$defs/Stage"
         }
       },
       "required": [
@@ -52,6 +51,7 @@
     },
     "Entity": {
       "additionalProperties": false,
+      "description": "A named entity span.\n\nOffsets count Unicode code points (Python string indices), and end_char is\nexclusive. With a segment_index they index that segment's text; without\none they index Transcript.full_text(). The result checks that the span\nholds exactly `text`.",
       "properties": {
         "confidence": {
           "anyOf": [
@@ -95,6 +95,7 @@
           "type": "integer"
         },
         "text": {
+          "minLength": 1,
           "title": "Text",
           "type": "string"
         }
@@ -142,7 +143,6 @@
           "type": "string"
         },
         "language": {
-          "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
           "title": "Language",
           "type": "string"
         },
@@ -217,7 +217,6 @@
         "language": {
           "anyOf": [
             {
-              "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
               "type": "string"
             },
             {
@@ -230,6 +229,7 @@
         "speaker": {
           "anyOf": [
             {
+              "minLength": 1,
               "type": "string"
             },
             {
@@ -296,6 +296,7 @@
       "additionalProperties": false,
       "properties": {
         "by_segment": {
+          "default": [],
           "items": {
             "$ref": "#/$defs/SegmentSentiment"
           },
@@ -308,6 +309,15 @@
           },
           "title": "By Speaker",
           "type": "object"
+        },
+        "evidence_segments": {
+          "default": [],
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Evidence Segments",
+          "type": "array"
         },
         "overall": {
           "$ref": "#/$defs/SentimentScore"
@@ -397,6 +407,25 @@
       "title": "SpeakerStats",
       "type": "object"
     },
+    "Stage": {
+      "enum": [
+        "ingest",
+        "transcribe",
+        "diarize",
+        "language_id",
+        "segment",
+        "redact",
+        "sentiment",
+        "entities",
+        "keyphrases",
+        "topics",
+        "summary",
+        "domain",
+        "report"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
     "StageProvenance": {
       "additionalProperties": false,
       "description": "Which provider and model produced a stage's output, and how long it took.",
@@ -435,8 +464,7 @@
           "type": "string"
         },
         "stage": {
-          "title": "Stage",
-          "type": "string"
+          "$ref": "#/$defs/Stage"
         }
       },
       "required": [
@@ -447,6 +475,16 @@
       "title": "StageProvenance",
       "type": "object"
     },
+    "StageStatus": {
+      "enum": [
+        "completed",
+        "skipped",
+        "failed",
+        "not_applicable"
+      ],
+      "title": "StageStatus",
+      "type": "string"
+    },
     "Summary": {
       "additionalProperties": false,
       "properties": {
@@ -456,7 +494,7 @@
         },
         "sentences": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/SummarySentence"
           },
           "title": "Sentences",
           "type": "array"
@@ -467,6 +505,31 @@
         "method"
       ],
       "title": "Summary",
+      "type": "object"
+    },
+    "SummarySentence": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_segments": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Evidence Segments",
+          "type": "array"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "evidence_segments"
+      ],
+      "title": "SummarySentence",
       "type": "object"
     },
     "Topic": {
@@ -512,6 +575,8 @@
           "$ref": "#/$defs/SourceFormat"
         },
         "source_name": {
+          "minLength": 1,
+          "pattern": "^[^/\\\\]+$",
           "title": "Source Name",
           "type": "string"
         }
@@ -533,6 +598,7 @@
       "type": "string"
     },
     "domain_mentions": {
+      "default": [],
       "items": {
         "$ref": "#/$defs/DomainMention"
       },
@@ -540,6 +606,7 @@
       "type": "array"
     },
     "entities": {
+      "default": [],
       "items": {
         "$ref": "#/$defs/Entity"
       },
@@ -547,6 +614,7 @@
       "type": "array"
     },
     "keyphrases": {
+      "default": [],
       "items": {
         "$ref": "#/$defs/Keyphrase"
       },
@@ -557,6 +625,7 @@
       "$ref": "#/$defs/LanguageDetection"
     },
     "provenance": {
+      "default": [],
       "items": {
         "$ref": "#/$defs/StageProvenance"
       },
@@ -584,11 +653,22 @@
       "default": null
     },
     "speakers": {
+      "default": [],
       "items": {
         "$ref": "#/$defs/SpeakerStats"
       },
       "title": "Speakers",
       "type": "array"
+    },
+    "stage_status": {
+      "additionalProperties": {
+        "$ref": "#/$defs/StageStatus"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Stage"
+      },
+      "title": "Stage Status",
+      "type": "object"
     },
     "summary": {
       "anyOf": [
@@ -602,6 +682,7 @@
       "default": null
     },
     "topics": {
+      "default": [],
       "items": {
         "$ref": "#/$defs/Topic"
       },
@@ -618,6 +699,7 @@
       "$ref": "#/$defs/Transcript"
     },
     "warnings": {
+      "default": [],
       "items": {
         "$ref": "#/$defs/AnalysisWarning"
       },
@@ -630,7 +712,8 @@
     "created_at",
     "transcript",
     "language",
-    "redaction"
+    "redaction",
+    "stage_status"
   ],
   "title": "AnalysisResult",
   "type": "object"

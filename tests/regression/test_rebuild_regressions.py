@@ -102,11 +102,13 @@ def test_short_csv_row_is_skipped_with_a_warning():
 # Finding 13
 @build
 def test_spanish_keyphrases_exclude_stopwords():
-    phrases = {
+    phrases = [
         k.text.lower() for k in _call("analysis", "keyphrases", cases.SPANISH_COMPLAINT, "es")
-    }
+    ]
     assert phrases
-    assert not phrases & cases.SPANISH_STOPWORDS
+    # Check every word of every phrase: "la factura" must fail as well as "la".
+    words = {word for phrase in phrases for word in phrase.split()}
+    assert not words & cases.SPANISH_STOPWORDS
 
 
 @build

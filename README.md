@@ -44,6 +44,11 @@ phase implements against.
   records why and what changed.
 - **Service address.** The API listens on `127.0.0.1:8002` by default: 8000
   and 8001 belong to insight-agent and research_assistant.
+- **Stage status and redaction.** Every result records a status for each
+  pipeline stage (`src/nlp_ta/stages.py`), and a skipped or failed stage
+  needs a warning, so a stage that found nothing is distinguishable from one
+  that never ran. Redaction runs for every language tier, and a result
+  without it is rejected.
 - **Success criteria.** [`evals/criteria.yaml`](evals/criteria.yaml) lists
   what each later phase must pass. The six model-quality thresholds were
   confirmed on 2026-11-29 and a test pins them; the diarization threshold is
@@ -68,14 +73,14 @@ NLTK data, so they are excluded by default:
 
 ```
 python -m venv .venv-legacy && . .venv-legacy/bin/activate
-pip install -r legacy/requirements-dev.txt pydantic pyyaml
+pip install -r legacy/requirements-dev.txt pydantic pyyaml pytest-socket
 python -m pytest -m legacy tests/regression/test_legacy_defects.py
 ```
 
 After changing a model in `schema.py`, regenerate the committed schema:
 
 ```
-uv run python -m nlp_ta.schema > schema/analysis_result.schema.json
+uv run python -m nlp_ta.schema --write schema/analysis_result.schema.json
 ```
 
 ## Layout

@@ -93,3 +93,25 @@ def test_default_providers_exclude_components_without_python_3_15_support():
     # See docs/decisions/0001-python-3-15-stack.md for why each was replaced.
     excluded = {"faster-whisper", "pyannote", "presidio", "lingua", "bertopic", "onnxruntime"}
     assert not excluded & set(MANIFEST["model"]["local_providers"])
+
+
+def test_invoke_request_supports_retries_and_summary_length():
+    request = MANIFEST["invoke"]["request"]
+    assert "idempotency_key" in request
+    assert "summary_sentences" in request
+
+
+def _criterion(criterion_id):
+    return next(c for c in CRITERIA if c["id"] == criterion_id)
+
+
+def test_regression_gate_fails_on_remaining_xfails_and_includes_integration_cases():
+    verify = _criterion("regression-cases")["verify"]
+    assert "--runxfail" in verify
+    assert "-m 'not legacy'" in verify
+
+
+def test_entity_benchmark_is_one_fixed_dataset_and_split():
+    description = _criterion("entity-f1")["description"]
+    assert "WikiANN" in description and "test split" in description
+    assert "MultiCoNER" not in description
