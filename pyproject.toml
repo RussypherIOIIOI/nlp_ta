@@ -38,7 +38,7 @@ dev = [
 nlp-ta = "nlp_ta.cli:main"
 
 [project.urls]
-Repository = "https://github.com/RussypherIOIIOI/nlp_ta"
+Repository = "https://github.com/TMC-The-Meredith-Collective/transcript_analysis"
 
 [build-system]
 requires = ["setuptools>=68"]
