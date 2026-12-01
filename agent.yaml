@@ -8,11 +8,12 @@ description: >-
   identifies the language, redacts personal data, and returns sentiment,
   entities, keyphrases, topics, summaries and speaker statistics as one typed
   result.
-# Owner's decision: a slot inside agents_of_jarvis, laid out like the
+# Owner's decision: a slot inside jarvis-agents-master (formerly
+# agents_of_jarvis, renamed and moved to the organization), laid out like the
 # research_assistant slot. This repository is the workbench until the agent
 # meets its Definition of Done, then it moves into the slot.
 placement:
-  repository: RussypherIOIIOI/agents_of_jarvis
+  repository: TMC-The-Meredith-Collective/jarvis-agents-master
   path: nlp_ta
   ci_workflow: .github/workflows/nlp-ta.yml
   compose_service: nlp_ta
