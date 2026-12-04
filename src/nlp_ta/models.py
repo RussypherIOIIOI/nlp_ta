@@ -49,8 +49,10 @@ REGISTRY: dict[str, ModelSpec] = {
             name="sentiment",
             stage=Stage.SENTIMENT,
             provider="transformers-sentiment",
-            repo_id="clapAI/modernBERT-base-multilingual-sentiment",
-            revision="baa7f26fee4eca5aec35538caa5fdda7b86d83c6",
+            # Decision 0002. NOTICE carries mmBERT's MIT licence and must be
+            # passed on with the weights (Apache-2.0 section 4(d)).
+            repo_id="Horizon-Labs/multilingual-sentiment-base",
+            revision="527798bdff86b0e3edf1df2a61361879ca41e7ec",
             license="apache-2.0",
             allow_patterns=(
                 "config.json",
@@ -58,8 +60,10 @@ REGISTRY: dict[str, ModelSpec] = {
                 "tokenizer.json",
                 "tokenizer_config.json",
                 "special_tokens_map.json",
+                "LICENSE",
+                "NOTICE",
             ),
-            required_files=("config.json", "model.safetensors"),
+            required_files=("config.json", "model.safetensors", "LICENSE", "NOTICE"),
         ),
     )
 }

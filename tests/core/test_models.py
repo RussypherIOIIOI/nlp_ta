@@ -25,8 +25,19 @@ def test_every_model_is_pinned_to_a_full_commit_hash_with_a_licence():
 def test_sentiment_model_is_registered_for_the_sentiment_stage():
     spec = models.REGISTRY["sentiment"]
     assert spec.stage is Stage.SENTIMENT
-    assert spec.repo_id == "clapAI/modernBERT-base-multilingual-sentiment"
-    assert spec.revision == "baa7f26fee4eca5aec35538caa5fdda7b86d83c6"
+    assert spec.repo_id == "Horizon-Labs/multilingual-sentiment-base"
+    assert spec.revision == "527798bdff86b0e3edf1df2a61361879ca41e7ec"
+    assert spec.license == "apache-2.0"
+
+
+def test_sentiment_model_keeps_its_licence_and_notice_beside_the_weights():
+    # Apache-2.0 section 4(d): redistributing the weights means passing on
+    # NOTICE, which also carries mmBERT's MIT licence. Requiring both files
+    # means a usable model folder always has them.
+    spec = models.REGISTRY["sentiment"]
+    for name in ("LICENSE", "NOTICE"):
+        assert name in spec.allow_patterns
+        assert name in spec.required_files
 
 
 def test_manifest_lists_every_registered_provider():
@@ -43,12 +54,12 @@ def test_model_root_honours_the_environment(tmp_path, monkeypatch):
     assert not models.is_present(spec)
 
 
-def _fake_hub(monkeypatch, calls, *, files=("config.json", "model.safetensors")):
+def _fake_hub(monkeypatch, calls, *, files=None):
     def snapshot_download(*, repo_id, revision, local_dir, allow_patterns, **kwargs):
         calls.append(
             {"repo_id": repo_id, "revision": revision, "allow_patterns": allow_patterns, **kwargs}
         )
-        for name in files:
+        for name in allow_patterns if files is None else files:
             Path(local_dir, name).write_text("x", encoding="utf-8")
         return local_dir
 
